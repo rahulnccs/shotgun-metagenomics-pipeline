@@ -1,0 +1,15 @@
+# Raw data, outputs, logs, and databases should NEVER be committed to Git
+results/
+logs/
+work/
+scratch/
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.sra
+*.bam
+*.bz2
+*.log
+*.err
+.DS_Store

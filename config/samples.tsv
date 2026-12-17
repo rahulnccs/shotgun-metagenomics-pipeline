@@ -1,0 +1,4 @@
+sample_id	fastq_r1	fastq_r2
+SAMPLE_001	/path/to/raw_reads/SAMPLE_001_1.fastq.gz	/path/to/raw_reads/SAMPLE_001_2.fastq.gz
+SAMPLE_002	/path/to/raw_reads/SAMPLE_002_1.fastq.gz	/path/to/raw_reads/SAMPLE_002_2.fastq.gz
+SAMPLE_003	/path/to/raw_reads/SAMPLE_003_1.fastq.gz	/path/to/raw_reads/SAMPLE_003_2.fastq.gz
