@@ -6,7 +6,7 @@
 #
 # Usage:
 #   bash scripts/resubmit_failed.sh my_config.env --step biobakery --mem 64G --time 72:00:00 [--dry-run]
-# Steps: fastp | host | microbecensus | biobakery
+# Steps: fastp | host | microbecensus | biobakery | assembly | binning
 # ==============================================================================
 set -euo pipefail
 
@@ -54,8 +54,12 @@ while IFS=$'\t' read -r SAMPLE R1 R2; do
             [[ -s "${OUTPUT_DIR}/03_microbecensus/${SAMPLE}_microbecensus.txt" ]] && done_ok=true ;;
         biobakery)
             [[ -f "${OUTPUT_DIR}/04_humann/${SAMPLE}/.completed" ]] && done_ok=true ;;
+        assembly)
+            [[ -s "${OUTPUT_DIR}/06_assembly/${SAMPLE}/${SAMPLE}_contigs.fa" ]] && done_ok=true ;;
+        binning)
+            [[ -f "${OUTPUT_DIR}/07_bins/${SAMPLE}/.completed" ]] && done_ok=true ;;
         *)
-            echo "[ERROR] Unknown step '${STEP}'. Choose: fastp, host, microbecensus, or biobakery." >&2
+            echo "[ERROR] Unknown step '${STEP}'. Choose: fastp, host, microbecensus, biobakery, assembly, or binning." >&2
             exit 1 ;;
     esac
 
@@ -90,6 +94,12 @@ case "$STEP" in
     biobakery)
         SCRIPT="${PIPELINE_DIR}/scripts/04_metaphlan_humann.sh"
         CPUS="$BIOBAKERY_CPUS"; MEM="${NEW_MEM:-$BIOBAKERY_MEM}"; WALL="${NEW_TIME:-$BIOBAKERY_TIME}" ;;
+    assembly)
+        SCRIPT="${PIPELINE_DIR}/scripts/06_assembly.sh"
+        CPUS="$ASM_CPUS"; MEM="${NEW_MEM:-$ASM_MEM}"; WALL="${NEW_TIME:-$ASM_TIME}" ;;
+    binning)
+        SCRIPT="${PIPELINE_DIR}/scripts/07_binning.sh"
+        CPUS="$BIN_CPUS"; MEM="${NEW_MEM:-$BIN_MEM}"; WALL="${NEW_TIME:-$BIN_TIME}" ;;
 esac
 
 if [[ "$SCHEDULER" == "sge" ]]; then

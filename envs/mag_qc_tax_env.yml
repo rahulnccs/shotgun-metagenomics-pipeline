@@ -1,0 +1,8 @@
+name: mag_qc_tax_env
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - checkm2>=1.0.2
+  - drep>=3.4.5
+  - gtdbtk>=2.4.0
