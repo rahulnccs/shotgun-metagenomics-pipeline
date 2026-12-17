@@ -6,7 +6,7 @@
 #
 # Usage:
 #   bash scripts/resubmit_failed.sh my_config.env --step biobakery --mem 64G --time 72:00:00 [--dry-run]
-# Steps: fastp | microbecensus | biobakery
+# Steps: fastp | host | microbecensus | biobakery
 # ==============================================================================
 set -euo pipefail
 
@@ -28,7 +28,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -z "$CONFIG_FILE" || ! -f "$CONFIG_FILE" ]] && {
-    echo "Usage: bash $0 <config.env> --step <fastp|microbecensus|biobakery> [--mem 64G] [--time 72:00:00] [--dry-run]" >&2
+    echo "Usage: bash $0 <config.env> --step <fastp|host|microbecensus|biobakery> [--mem 64G] [--time 72:00:00] [--dry-run]" >&2
     exit 1
 }
 
@@ -48,12 +48,14 @@ while IFS=$'\t' read -r SAMPLE R1 R2; do
     case "$STEP" in
         fastp)
             [[ -s "${OUTPUT_DIR}/01_fastp/fastq/${SAMPLE}_filt_1.fastq.gz" ]] && done_ok=true ;;
+        host)
+            [[ -s "${OUTPUT_DIR}/02_host_removed/${SAMPLE}_pure_1.fastq.gz" ]] && done_ok=true ;;
         microbecensus)
-            [[ -s "${OUTPUT_DIR}/02_microbecensus/${SAMPLE}_microbecensus.txt" ]] && done_ok=true ;;
+            [[ -s "${OUTPUT_DIR}/03_microbecensus/${SAMPLE}_microbecensus.txt" ]] && done_ok=true ;;
         biobakery)
             [[ -f "${OUTPUT_DIR}/04_humann/${SAMPLE}/.completed" ]] && done_ok=true ;;
         *)
-            echo "[ERROR] Unknown step '${STEP}'. Choose: fastp, microbecensus, or biobakery." >&2
+            echo "[ERROR] Unknown step '${STEP}'. Choose: fastp, host, microbecensus, or biobakery." >&2
             exit 1 ;;
     esac
 
@@ -79,11 +81,14 @@ case "$STEP" in
     fastp)
         SCRIPT="${PIPELINE_DIR}/scripts/01_fastp.sh"
         CPUS="$FASTP_CPUS"; MEM="${NEW_MEM:-$FASTP_MEM}"; WALL="${NEW_TIME:-$FASTP_TIME}" ;;
+    host)
+        SCRIPT="${PIPELINE_DIR}/scripts/02_host_removal.sh"
+        CPUS="$HOST_CPUS"; MEM="${NEW_MEM:-$HOST_MEM}"; WALL="${NEW_TIME:-$HOST_TIME}" ;;
     microbecensus)
-        SCRIPT="${PIPELINE_DIR}/scripts/02_microbecensus.sh"
+        SCRIPT="${PIPELINE_DIR}/scripts/03_microbecensus.sh"
         CPUS="$MC_CPUS"; MEM="${NEW_MEM:-$MC_MEM}"; WALL="${NEW_TIME:-$MC_TIME}" ;;
     biobakery)
-        SCRIPT="${PIPELINE_DIR}/scripts/03_metaphlan_humann.sh"
+        SCRIPT="${PIPELINE_DIR}/scripts/04_metaphlan_humann.sh"
         CPUS="$BIOBAKERY_CPUS"; MEM="${NEW_MEM:-$BIOBAKERY_MEM}"; WALL="${NEW_TIME:-$BIOBAKERY_TIME}" ;;
 esac
 

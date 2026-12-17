@@ -1,0 +1,8 @@
+name: host_removal_env
+channels:
+  - conda-forge
+  - bioconda
+  - ursky
+dependencies:
+  - metawrap-mg
+  - pigz

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Step 4: Cohort-Level Aggregation (Gather Step)
+# Step 5: Cohort-Level Aggregation (Gather Step)
 # Joins per-sample HUMAnN tables, regroups UniRef90 -> KO, unstratifies & renames
 # ==============================================================================
 set -euo pipefail

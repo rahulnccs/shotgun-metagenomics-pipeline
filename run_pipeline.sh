@@ -4,7 +4,8 @@
 # - Works when invoked from ANY project directory
 # - Auto-generates samples.tsv from RAW_FASTQ_DIR if not already present
 # - Automatically counts samples and requests per-step CPUs/RAM/time
-# - Chains all 4 stages with scheduler job dependencies
+# - Optionally runs Host DNA Removal (BMTagger) if RUN_HOST_REMOVAL="true"
+# - Chains all stages with scheduler job dependencies
 #
 # Usage:
 #   bash /path/to/shotgun-metagenomics-pipeline/run_pipeline.sh [my_config.env] [--dry-run]
@@ -46,12 +47,15 @@ if [[ "$N_SAMPLES" -lt 1 ]]; then
     exit 1
 fi
 
+MAX_CONC="${MAX_CONCURRENT:-50}"
+
 echo "============================================================"
-echo " Cohort      : ${COHORT_NAME}"
-echo " Scheduler   : ${SCHEDULER}"
-echo " Samples     : ${N_SAMPLES} (from ${SAMPLESHEET})"
-echo " Output Dir  : ${OUTPUT_DIR}"
-echo " Dry Run     : ${DRY_RUN}"
+echo " Cohort       : ${COHORT_NAME}"
+echo " Scheduler    : ${SCHEDULER} (max concurrent: ${MAX_CONC})"
+echo " Samples      : ${N_SAMPLES} (from ${SAMPLESHEET})"
+echo " Host Removal : ${RUN_HOST_REMOVAL:-true}"
+echo " Output Dir   : ${OUTPUT_DIR}"
+echo " Dry Run      : ${DRY_RUN}"
 echo "============================================================"
 
 submit_job() {
@@ -68,7 +72,9 @@ submit_job() {
         cmd=(qsub -terse -cwd -V -N "$name"
              -pe smp "$cpus" -l "mem_free=${mem}" -l "h_rt=${walltime}"
              -o "${LOG_DIR}/" -e "${LOG_DIR}/")
-        [[ "$is_array" == "true" ]] && cmd+=(-t "1-${N_SAMPLES}")
+        if [[ "$is_array" == "true" ]]; then
+            cmd+=(-t "1-${N_SAMPLES}" -tc "$MAX_CONC")
+        fi
         [[ -n "$dep_id" ]] && cmd+=(-hold_jid "$dep_id")
         cmd+=("$script" "$CONFIG_FILE")
     elif [[ "$SCHEDULER" == "slurm" ]]; then
@@ -76,7 +82,9 @@ submit_job() {
              --cpus-per-task="$cpus" --mem="$mem" --time="$walltime"
              --output="${LOG_DIR}/${name}_%A_%a.log"
              --error="${LOG_DIR}/${name}_%A_%a.err")
-        [[ "$is_array" == "true" ]] && cmd+=(--array="1-${N_SAMPLES}")
+        if [[ "$is_array" == "true" ]]; then
+            cmd+=(--array="1-${N_SAMPLES}%${MAX_CONC}")
+        fi
         [[ -n "$dep_id" ]] && cmd+=(--dependency="afterok:${dep_id}")
         cmd+=("$script" "$CONFIG_FILE")
     else
@@ -95,20 +103,29 @@ submit_job() {
     fi
 }
 
-# Step 1: fastp (array across all samples)
+# Step 1: fastp (adapter detection & Q20 quality trimming)
 JID_FASTP=$(submit_job "${COHORT_NAME}_fastp" "${PIPELINE_DIR}/scripts/01_fastp.sh" \
     "$FASTP_CPUS" "$FASTP_MEM" "$FASTP_TIME" "true")
 
-# Step 2: MicrobeCensus (starts automatically once fastp finishes)
-JID_MC=$(submit_job "${COHORT_NAME}_mc" "${PIPELINE_DIR}/scripts/02_microbecensus.sh" \
-    "$MC_CPUS" "$MC_MEM" "$MC_TIME" "true" "$JID_FASTP")
+# Step 2 (Optional): Host DNA removal via BMTagger (MetaWRAP read_qc)
+if [[ "${RUN_HOST_REMOVAL:-true}" == "true" ]]; then
+    JID_CLEAN=$(submit_job "${COHORT_NAME}_host" "${PIPELINE_DIR}/scripts/02_host_removal.sh" \
+        "$HOST_CPUS" "$HOST_MEM" "$HOST_TIME" "true" "$JID_FASTP")
+else
+    echo "[INFO] Skipping Step 2 (Host DNA removal disabled in config)" >&2
+    JID_CLEAN="$JID_FASTP"
+fi
 
-# Step 3: MetaPhlAn 4 + HUMAnN 4 (runs in parallel with MicrobeCensus once fastp finishes)
-JID_BIO=$(submit_job "${COHORT_NAME}_bio" "${PIPELINE_DIR}/scripts/03_metaphlan_humann.sh" \
-    "$BIOBAKERY_CPUS" "$BIOBAKERY_MEM" "$BIOBAKERY_TIME" "true" "$JID_FASTP")
+# Step 3: MicrobeCensus (starts automatically once clean reads are ready)
+JID_MC=$(submit_job "${COHORT_NAME}_mc" "${PIPELINE_DIR}/scripts/03_microbecensus.sh" \
+    "$MC_CPUS" "$MC_MEM" "$MC_TIME" "true" "$JID_CLEAN")
 
-# Step 4: Cohort-level HUMAnN aggregation (starts automatically once ALL Step 3 samples finish)
-JID_AGG=$(submit_job "${COHORT_NAME}_agg" "${PIPELINE_DIR}/scripts/04_humann_aggregate.sh" \
+# Step 4: MetaPhlAn 4 + HUMAnN 4 (runs in parallel with MicrobeCensus)
+JID_BIO=$(submit_job "${COHORT_NAME}_bio" "${PIPELINE_DIR}/scripts/04_metaphlan_humann.sh" \
+    "$BIOBAKERY_CPUS" "$BIOBAKERY_MEM" "$BIOBAKERY_TIME" "true" "$JID_CLEAN")
+
+# Step 5: Cohort-level HUMAnN aggregation (starts automatically once ALL Step 4 samples finish)
+JID_AGG=$(submit_job "${COHORT_NAME}_agg" "${PIPELINE_DIR}/scripts/05_humann_aggregate.sh" \
     "$AGGREGATE_CPUS" "$AGGREGATE_MEM" "$AGGREGATE_TIME" "false" "$JID_BIO")
 
 echo "============================================================"
