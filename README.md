@@ -1,148 +1,202 @@
-# Shotgun Metagenomics HPC Pipeline (Read-Based + Assembly/MAG)
+# Shotgun Metagenomics HPC Pipelines
 
-A modular, reproducible HPC pipeline for paired-end shotgun metagenomics—supporting **both** **Read-Based Profiling** (`MicrobeCensus` + `MetaPhlAn 4` + `HUMAnN 4`) and **De Novo Assembly & MAG Recovery** (`MEGAHIT`/`metaSPAdes` → `Bowtie2` → `MetaBAT2` → `CheckM2` → `dRep` → `GTDB-Tk` → `CoverM`) from a single configuration file.
+[![Interactive Pipeline Explorer](https://img.shields.io/badge/Interactive%20Guide-GitHub%20Pages-2563eb?style=for-the-badge)](https://rahulnccs.github.io/shotgun-metagenomics-pipeline/)
+[![Scheduler: SGE & Slurm](https://img.shields.io/badge/HPC-SGE%20%26%20Slurm-16a34a?style=for-the-badge)](#quick-start)
 
-Designed to run cleanly on **both SGE (`qsub`) and Slurm (`sbatch`)** HPC clusters without editing pipeline scripts between cohorts.
+Two **independent, modular, reproducible HPC pipelines** for paired-end shotgun metagenomics—so users interested in **read-based profiling** run only Pipeline A, and users interested in **de novo assembly & MAG recovery** run only Pipeline B.
+
+👉 **[Explore both workflows interactively (clickable step-by-step visual guide)](https://rahulnccs.github.io/shotgun-metagenomics-pipeline/)**
 
 ---
 
-## Workflow Architecture
+## Which Pipeline Should You Run?
 
-```text
-RAW_FASTQ_DIR (on /scratch)
-   │
-   ▼  Auto-discovers paired FASTQs -> generates samples.tsv
-   │
-   ▼  Step 1: 01_fastp.sh              (Adapter removal & Q20 read trimming)
-   │
-   ▼  Step 2: 02_host_removal.sh       (Optional: BMTagger host DNA removal)
-   │
-   ├─────────────────────────────────────────────┬──────────────────────────────────────────┐
-   │  BRANCH A: Read-Based (RUN_READ_BASED)      │  BRANCH B: Assembly / MAGs (RUN_MAG_PIPELINE)
-   │                                             │
-   ▼  Step 3: 03_microbecensus.sh                ▼  Step 6: 06_assembly.sh
-   │  (Avg genome size / RPKG)                   │  (MEGAHIT or metaSPAdes contigs)
-   │                                             │
-   ▼  Step 4: 04_metaphlan_humann.sh             ▼  Step 7: 07_binning.sh
-   │  (MetaPhlAn 4 + HUMAnN 4)                   │  (Bowtie2 depth + MetaBAT2 bins)
-   │                                             │
-   ▼  Step 5: 05_humann_aggregate.sh             ▼  Step 8: 08_checkm2.sh
-      (Join -> UniRef90 to KO -> Rename)         │  (CheckM2 MIMAG QC filtering)
-                                                 │
-                                                 ▼  Step 9: 09_drep_gtdb_coverm.sh
-                                                    (dRep 95% ANI -> GTDB-Tk -> CoverM)
+| Feature | Pipeline A: Read-Based (`run_read_based.sh`) | Pipeline B: Assembly & MAG (`run_mag_assembly.sh`) |
+| :--- | :--- | :--- |
+| **Config File** | `config/read_based.env` | `config/mag_assembly.env` |
+| **Best For** | Fast, sensitive species + pathway/KO profiling of known microbes across large cohorts | Discovering **novel / uncultivated genomes (MAGs)**, strain-level assemblies, and complete operons |
+| **Core Tools** | `fastp` → `BMTagger` → `MicrobeCensus` + `MetaPhlAn 4` + `HUMAnN 4` | `fastp` → `BMTagger` → `MEGAHIT`/`metaSPAdes` → `Bowtie2` + `MetaBAT2` → `CheckM2` → `dRep` + `GTDB-Tk` + `CoverM` |
+| **Final Outputs** | Species table, RPKG genome equivalents, cohort-wide named **KEGG Ortholog (KO)** & MetaCyc pathway tables | Non-redundant **95% ANI MAG catalog**, CheckM2 MIMAG QC report, GTDB-Tk taxonomy, CoverM MAG abundance matrix |
+
+---
+
+## Visual Architecture (Two Independent Workflows)
+
+```mermaid
+flowchart TD
+    RAW["Raw Paired-End FASTQs on /scratch"] --> AUTO["Auto-generate samples.tsv"]
+
+    subgraph A["Pipeline A: Read-Based Profiling (run_read_based.sh)"]
+        direction TB
+        A1["1. fastp<br/>Adapter & Q20 QC"] --> A2["2. BMTagger (Optional)<br/>Host DNA Removal"]
+        A2 --> A3["3. MicrobeCensus<br/>Avg Genome Size / RPKG"]
+        A2 --> A4["4. MetaPhlAn 4 + HUMAnN 4<br/>Taxonomy & Pathways"]
+        A4 --> A5["5. Cohort Aggregation<br/>Join -> UniRef90 to KO -> Rename"]
+    end
+
+    subgraph B["Pipeline B: Assembly & MAG Recovery (run_mag_assembly.sh)"]
+        direction TB
+        B1["1. fastp<br/>Adapter & Q20 QC"] --> B2["2. BMTagger (Optional)<br/>Host DNA Removal"]
+        B2 --> B6["6. MEGAHIT / metaSPAdes<br/>De Novo Contig Assembly"]
+        B6 --> B7["7. Bowtie2 + MetaBAT2<br/>Coverage Depth & Binning"]
+        B7 --> B8["8. CheckM2 (Cohort)<br/>MIMAG Completeness/Contam QC"]
+        B8 --> B9["9. dRep + GTDB-Tk + CoverM<br/>95% ANI -> Taxonomy -> Abundance"]
+    end
+
+    AUTO --> A1
+    AUTO --> B1
 ```
 
 ---
 
-## Step-by-Step Guide (What Each Stage Does & Why)
+## Interactive Step-by-Step Reference (Click Any Step to Expand)
 
 ### Shared Preprocessing (Steps 1–2)
 
-#### Step 1 — Adapter Trimming & Quality Filtering (`scripts/01_fastp.sh`)
+<details>
+<summary><strong>Step 1 — Adapter Trimming &amp; Quality Filtering (<code>scripts/01_fastp.sh</code>)</strong></summary>
+
 - **Tool:** `fastp` (`--detect_adapter_for_pe --cut_front --cut_tail --cut_window_size 4 --cut_mean_quality 20 --length_required 60`)
-- **What it does:** Automatically detects and removes Illumina adapters, trims low-quality bases (Phred < Q20) from read ends using a 4 bp sliding window, and discards short fragments (<60 bp).
-- **Why it matters:** Prevents adapter sequences and low-quality tails from creating chimeric contigs during assembly or false-positive alignments in MetaPhlAn/HUMAnN.
-- **Output:** `01_fastp/fastq/<sample>_filt_{1,2}.fastq.gz` + per-sample HTML/JSON QC reports.
+- **Why:** Removes Illumina adapters, trims low-quality ends (< Q20), and drops reads < 60 bp so sequencing artifacts don't create false alignments or chimeric contigs.
+- **Default Resources:** `2 CPUs`, `4G RAM`, `12h` (per sample)
+- **Outputs:** `01_fastp/fastq/<sample>_filt_{1,2}.fastq.gz` + HTML/JSON QC reports
 
-#### Step 2 — Host DNA Removal (`scripts/02_host_removal.sh`, toggleable via `RUN_HOST_REMOVAL`)
-- **Tool:** `BMTagger` via `MetaWRAP read_qc` (`--skip-trimming`)
-- **What it does:** Decompresses filtered reads onto node-local `/scratch`, identifies and removes host (e.g., human/mouse) reads, and re-compresses clean microbial reads.
-- **Why it matters:** Removes host contamination before taxonomic profiling/assembly (and is required for privacy/PHI compliance in human clinical cohorts). Set `RUN_HOST_REMOVAL="false"` in `config.env` for soil, water, or environmental samples.
-- **Output:** `02_host_removed/<sample>_pure_{1,2}.fastq.gz`
+</details>
 
----
+<details>
+<summary><strong>Step 2 — Host DNA Removal (<code>scripts/02_host_removal.sh</code>, optional)</strong></summary>
 
-### Branch A: Read-Based Taxonomic & Functional Profiling (`RUN_READ_BASED="true"`)
+- **Tool:** `BMTagger` via `MetaWRAP read_qc --skip-trimming`
+- **Why:** Depletes host (human/mouse) DNA on node-local `/scratch` and re-compresses clean microbial reads. Set `RUN_HOST_REMOVAL="false"` for soil, water, or environmental samples.
+- **Default Resources:** `8 CPUs`, `16G RAM`, `48h` (per sample)
+- **Outputs:** `02_host_removed/<sample>_pure_{1,2}.fastq.gz`
 
-#### Step 3 — Average Genome Size & Genome Equivalents (`scripts/03_microbecensus.sh`)
+</details>
+
+### Pipeline A: Read-Based Profiling (`run_read_based.sh`)
+
+<details>
+<summary><strong>Step 3 — Average Genome Size &amp; RPKG Normalization (<code>scripts/03_microbecensus.sh</code>)</strong></summary>
+
 - **Tool:** `MicrobeCensus` (`run_microbe_census.py`)
-- **What it does:** Estimates each sample's Average Genome Size (AGS) and number of microbial **genome equivalents** using universal single-copy marker genes.
-- **Why it matters:** Enables **RPKG** (Reads Per Kilobase per Genome Equivalent) normalization—correcting for differences in average genome size across communities (e.g., soil vs. gut) when comparing gene abundances.
-- **Output:** `03_microbecensus/<sample>_microbecensus.txt`
+- **Why:** Estimates Average Genome Size (AGS) and microbial genome equivalents using universal single-copy markers—enabling RPKG (Reads Per Kilobase per Genome Equivalent) normalization across communities with different genome sizes.
+- **Default Resources:** `4 CPUs`, `4G RAM`, `24h` (per sample)
+- **Outputs:** `03_microbecensus/<sample>_microbecensus.txt`
 
-#### Step 4 — Taxonomic & Functional Profiling (`scripts/04_metaphlan_humann.sh`)
+</details>
+
+<details>
+<summary><strong>Step 4 — Taxonomic &amp; Functional Profiling (<code>scripts/04_metaphlan_humann.sh</code>)</strong></summary>
+
 - **Tools:** `MetaPhlAn 4` → `HUMAnN 4`
-- **What it does:**
-  1. **MetaPhlAn 4** maps reads to clade-specific marker genes to estimate species-level (SGB) relative abundances (`-t rel_ab_w_read_stats --stat_q 0.2 --perc_nonzero 0.33 --read_min_len 70 --min_mapq_val 5`).
-  2. **HUMAnN 4** reuses the MetaPhlAn profile (`--taxonomic-profile`) to perform tiered nucleotide (`ChocoPhlAn`) + translated protein (`UniRef90`) searches, quantifying gene families and MetaCyc pathways per species and community-wide.
-- **Why it matters:** Fast, sensitive profiling of known taxa and metabolic pathways—ideal for large cohorts where rare species may not assemble into MAGs.
-- **Output:** `04_metaphlan/<sample>_metaphlan.tsv` and `04_humann/<sample>/*_{genefamilies,pathabundance,pathcoverage}.tsv`
+- **Why:** MetaPhlAn 4 quantifies species-level (SGB) abundances via clade-specific markers; HUMAnN 4 reuses that profile (`--taxonomic-profile`) for tiered nucleotide (`ChocoPhlAn`) + translated protein (`UniRef90`) functional profiling.
+- **Default Resources:** `4 CPUs`, `48G RAM`, `48h` (per sample)
+- **Outputs:** `04_metaphlan/<sample>_metaphlan.tsv` & `04_humann/<sample>/*_{genefamilies,pathabundance,pathcoverage}.tsv`
 
-#### Step 5 — Cohort-Level Functional Aggregation (`scripts/05_humann_aggregate.sh`)
+</details>
+
+<details>
+<summary><strong>Step 5 — Cohort-Level KO Aggregation (<code>scripts/05_humann_aggregate.sh</code>)</strong></summary>
+
 - **Tools:** `humann_join_tables` → `humann_regroup_table` → `humann_split_stratified_table` → `humann_rename_table`
-- **What it does:** Runs once after all Step 4 array jobs complete: merges per-sample tables across the entire cohort, regroups `UniRef90` gene families into **KEGG Orthologs (KO)**, splits stratified (species-resolved) vs. unstratified (community-total) tables, and appends human-readable KO names.
-- **Output:** `05_combined/<cohort>_KO_unstratified_named.tsv` and `<cohort>_pathabundance_unstratified.tsv` (ready for R / `CLR` / `MaAsLin 3`).
+- **Why:** Runs once after all Step 4 samples finish—merges per-sample tables, regroups `UniRef90 → KEGG Orthologs (KO)`, separates stratified vs. unstratified tables, and appends human-readable KO names.
+- **Default Resources:** `4 CPUs`, `64G RAM`, `8h` (cohort-level gather job)
+- **Outputs:** `05_combined/<cohort>_KO_unstratified_named.tsv` & `<cohort>_pathabundance_unstratified.tsv`
 
----
+</details>
 
-### Branch B: De Novo Assembly & MAG Recovery (`RUN_MAG_PIPELINE="true"`)
+### Pipeline B: Assembly & MAG Recovery (`run_mag_assembly.sh`)
 
-#### Step 6 — De Novo Metagenome Assembly (`scripts/06_assembly.sh`)
-- **Tools:** `MEGAHIT` (default: fast, memory-efficient, great for complex soil/gut communities) or `metaSPAdes` (toggle via `ASSEMBLER="metaspades"` for higher contiguity on high-RAM nodes).
-- **What it does:** Stitches short paired-end reads into longer contiguous sequences (**contigs**), retaining contigs `>= 1,500 bp` (`MIN_CONTIG_LEN`).
-- **Why it matters:** Enables discovery of **novel, uncultivated microbes** and full biosynthetic/metabolic operons that are missing from reference databases like MetaPhlAn/ChocoPhlAn.
-- **Output:** `06_assembly/<sample>/<sample>_contigs.fa`
+<details>
+<summary><strong>Step 6 — De Novo Metagenome Assembly (<code>scripts/06_assembly.sh</code>)</strong></summary>
 
-#### Step 7 — Read Mapping & Genome Binning (`scripts/07_binning.sh`)
+- **Tools:** `MEGAHIT` (default: fast & memory-efficient) or `metaSPAdes` (set `ASSEMBLER="metaspades"` for high contiguity on high-RAM nodes), retaining contigs `>= 1,500 bp`.
+- **Why:** Reconstructs long contigs to recover novel, uncultivated genomes and full gene operons absent from reference databases.
+- **Default Resources:** `16 CPUs`, `16G RAM/core` (SGE) / `16G+` (Slurm), `48h` (per sample)
+- **Outputs:** `06_assembly/<sample>/<sample>_contigs.fa`
+
+</details>
+
+<details>
+<summary><strong>Step 7 — Read Mapping &amp; Genome Binning (<code>scripts/07_binning.sh</code>)</strong></summary>
+
 - **Tools:** `Bowtie2` + `samtools` → `jgi_summarize_bam_contig_depths` → `MetaBAT2`
-- **What it does:** Maps each sample's clean reads back to its assembled contigs to calculate per-contig coverage depth, then clusters contigs sharing similar **tetranucleotide frequency (composition)** and **coverage depth** into putative **Metagenome-Assembled Genomes (MAGs)**.
-- **Output:** `07_bins/<sample>/<sample>_bin.*.fa`
+- **Why:** Maps reads back to contigs to compute coverage depth, then clusters contigs by tetranucleotide composition + coverage into putative Metagenome-Assembled Genomes (MAGs).
+- **Default Resources:** `8 CPUs`, `8G RAM`, `24h` (per sample)
+- **Outputs:** `07_bins/<sample>/<sample>_bin.*.fa`
 
-#### Step 8 — MAG Quality Control (`scripts/08_checkm2.sh`)
+</details>
+
+<details>
+<summary><strong>Step 8 — Cohort MAG Quality Control (<code>scripts/08_checkm2.sh</code>)</strong></summary>
+
 - **Tool:** `CheckM2` (`checkm2 predict`)
-- **What it does:** Evaluates every MAG bin across the cohort using machine-learning models of genomic completeness and contamination, then filters bins against **MIMAG (Minimum Information about a MAG)** standards:
-  - **High-Quality (HQ):** `> 90%` completeness and `< 5%` contamination (+ rRNAs & ≥18 tRNAs)
-  - **Medium-Quality (MQ, default filter):** `>= 50%` completeness and `<= 10%` contamination
-- **Output:** `08_checkm2/checkm2_out/quality_report.tsv` and `08_checkm2/passed_bins/`
+- **Why:** Evaluates every MAG bin against **MIMAG standards**—filtering out incomplete or chimeric bins (default Medium-Quality: `>=50%` completeness, `<=10%` contamination; configurable to High-Quality: `>90%` / `<5%`).
+- **Default Resources:** `16 CPUs`, `16G RAM`, `48h` (cohort-level gather job)
+- **Outputs:** `08_checkm2/checkm2_out/quality_report.tsv` & `08_checkm2/passed_bins/`
 
-#### Step 9 — Cohort Dereplication, Taxonomy & Abundance (`scripts/09_drep_gtdb_coverm.sh`)
-- **Tools:** `dRep` → `GTDB-Tk` → `CoverM`
-- **What it does:**
-  1. **`dRep` (95% ANI):** Collapses redundant MAGs recovered across multiple samples into one highest-quality **species-level representative genome** per cluster.
-  2. **`GTDB-Tk` (`classify_wf`):** Places each dereplicated MAG onto the Genome Taxonomy Database reference tree for standardized bacterial/archaeal taxonomy.
-  3. **`CoverM` (`coverm genome`):** Maps all samples' clean reads against the non-redundant MAG catalog (`>= 95%` read identity, `>= 10%` genome breadth / covered fraction) to generate a cohort-wide MAG abundance matrix (`relative_abundance`, `TPM`, `trimmed_mean`, `covered_fraction`).
-- **Why it matters:** Produces a clean, non-redundant MAG × Sample matrix ready for **CLR + LMM** longitudinal modeling and **SPIEC-EASI** network inference.
-- **Output:** `09_mag_catalog/drep/`, `09_mag_catalog/gtdbtk/`, and `09_mag_catalog/coverm/<cohort>_mag_abundance.tsv`
+</details>
+
+<details>
+<summary><strong>Step 9 — Dereplication, Taxonomy &amp; Abundance (<code>scripts/09_drep_gtdb_coverm.sh</code>)</strong></summary>
+
+- **Tools:** `dRep` (95% ANI) → `GTDB-Tk` (`classify_wf`) → `CoverM` (`coverm genome`)
+- **Why:** Collapses redundant MAGs across samples into species-level representatives (`95% ANI`), assigns standardized GTDB taxonomy, and maps all samples' clean reads (`>=95%` identity, `>=10%` covered fraction) to build a cohort-wide MAG abundance matrix ready for `CLR` + `LMM` / `SPIEC-EASI`.
+- **Default Resources:** `16 CPUs`, `16G RAM`, `48h` (cohort-level gather job)
+- **Outputs:** `09_mag_catalog/drep/`, `09_mag_catalog/gtdbtk/`, & `09_mag_catalog/coverm/<cohort>_mag_abundance.tsv`
+
+</details>
 
 ---
 
-## Quick Start (For Labmates & Collaborators)
+## Quick Start
 
 ### 1. One-Time Setup on the HPC Login Node
 ```bash
 mkdir -p ~/pipelines && cd ~/pipelines
 git clone https://github.com/rahulnccs/shotgun-metagenomics-pipeline.git
 cd shotgun-metagenomics-pipeline
-
-# Create Conda environments for the branches you need
+```
+Create **only** the Conda environments for the pipeline you plan to run:
+```bash
+# Shared preprocessing
 conda env create -f envs/qc_env.yml
-conda env create -f envs/host_removal_env.yml      # if RUN_HOST_REMOVAL="true"
-conda env create -f envs/microbecensus_env.yml     # if RUN_READ_BASED="true"
-conda env create -f envs/biobakery4_env.yml        # if RUN_READ_BASED="true"
-conda env create -f envs/mag_assembly_env.yml      # if RUN_MAG_PIPELINE="true"
-conda env create -f envs/mag_qc_tax_env.yml        # if RUN_MAG_PIPELINE="true"
+conda env create -f envs/host_removal_env.yml   # only if RUN_HOST_REMOVAL="true"
+
+# Pipeline A (Read-Based)
+conda env create -f envs/microbecensus_env.yml
+conda env create -f envs/biobakery4_env.yml
+
+# Pipeline B (Assembly & MAGs)
+conda env create -f envs/mag_assembly_env.yml
+conda env create -f envs/mag_qc_tax_env.yml
 ```
 
-### 2. Per-Project Setup (Edit Only ONE Config File)
+### 2A. Run Pipeline A (Read-Based Profiling Only)
 ```bash
 cd /scratch/$USER/my_project
-cp ~/pipelines/shotgun-metagenomics-pipeline/config/config.env my_config.env
-```
-Edit `my_config.env` to set `COHORT_NAME`, `RAW_FASTQ_DIR`, `OUTPUT_DIR`, database paths, and your branch toggles (`RUN_HOST_REMOVAL`, `RUN_READ_BASED`, `RUN_MAG_PIPELINE`).
+cp ~/pipelines/shotgun-metagenomics-pipeline/config/read_based.env my_read_based.env
+# Edit my_read_based.env (COHORT_NAME, RAW_FASTQ_DIR, OUTPUT_DIR, DB paths)
 
-### 3. Preview and Launch
+# Dry-run preview, then submit
+bash ~/pipelines/shotgun-metagenomics-pipeline/run_read_based.sh my_read_based.env --dry-run
+bash ~/pipelines/shotgun-metagenomics-pipeline/run_read_based.sh my_read_based.env
+```
+
+### 2B. Run Pipeline B (Assembly & MAG Recovery Only)
 ```bash
-# Preview exact qsub/sbatch commands without submitting
-bash ~/pipelines/shotgun-metagenomics-pipeline/run_pipeline.sh my_config.env --dry-run
+cd /scratch/$USER/my_project
+cp ~/pipelines/shotgun-metagenomics-pipeline/config/mag_assembly.env my_mag.env
+# Edit my_mag.env (COHORT_NAME, RAW_FASTQ_DIR, OUTPUT_DIR, CHECKM2_DB, GTDBTK_DB)
 
-# Submit all enabled stages with automatic job dependencies
-bash ~/pipelines/shotgun-metagenomics-pipeline/run_pipeline.sh my_config.env
+# Dry-run preview, then submit
+bash ~/pipelines/shotgun-metagenomics-pipeline/run_mag_assembly.sh my_mag.env --dry-run
+bash ~/pipelines/shotgun-metagenomics-pipeline/run_mag_assembly.sh my_mag.env
 ```
 
-### 4. Resubmit Only Failed Samples (With Escalated RAM/Time)
+### 3. Resubmit Only Failed Samples (With Higher RAM/Time)
 ```bash
 bash ~/pipelines/shotgun-metagenomics-pipeline/scripts/resubmit_failed.sh \
-  my_config.env --step assembly --mem 32G --time 72:00:00
+  my_read_based.env --step biobakery --mem 64G --time 72:00:00
 ```
 Supported `--step` values: `fastp`, `host`, `microbecensus`, `biobakery`, `assembly`, `binning`.

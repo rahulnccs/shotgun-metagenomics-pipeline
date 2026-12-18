@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Guide — Shotgun Metagenomics HPC Pipelines</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --success: #16a34a;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    .container { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+
+    header.hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%);
+      color: #ffffff;
+      padding: 32px 30px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.16);
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    header.hero h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.25; }
+    header.hero p { margin: 0; opacity: 0.92; font-size: 14.5px; max-width: 720px; }
+
+    /* Control bar */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 20px;
+    }
+    .pill-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover { border-color: var(--primary); }
+    .pill-btn.active-read { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .pill-btn.active-mag { background: var(--purple); border-color: var(--purple); color: #fff; }
+
+    .toggle-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .toggle-wrap input { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
+
+    /* Pipeline Explorer Grid */
+    .explorer {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 800px) {
+      .explorer { grid-template-columns: 1fr; }
+    }
+
+    .flow-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .flow-col h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .step-node {
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 13px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      position: relative;
+    }
+    .step-node:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .step-node.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .step-node.mag-selected {
+      border-color: var(--purple);
+      background: var(--purple-soft);
+      box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+    }
+    .step-node.skipped {
+      opacity: 0.45;
+      border-style: dashed;
+    }
+    .step-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .tag {
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .tag-array { background: #e0f2fe; color: #0369a1; }
+    .tag-gather { background: #fef3c7; color: #b45309; }
+    .tag-skip { background: #f1f5f9; color: #64748b; }
+
+    .step-name { font-weight: 700; font-size: 14px; color: var(--text); }
+    .step-tools { font-size: 12px; color: var(--muted); }
+
+    .arrow {
+      text-align: center;
+      color: #94a3b8;
+      font-size: 15px;
+      line-height: 1;
+      margin: 5px 0;
+      user-select: none;
+    }
+
+    /* Detail Inspector */
+    .detail-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+    }
+    .detail-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .detail-header h2 { margin: 0; font-size: 20px; }
+    .script-pill {
+      font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+      font-size: 12.5px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+      color: #b91c1c;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    .stat-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .stat-box .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+    .stat-box .val { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 2px; }
+
+    .detail-section h3 { margin: 14px 0 6px; font-size: 14.5px; color: var(--text); }
+    .detail-section p { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+
+    pre {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 13px 15px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin: 10px 0 0;
+    }
+    code { font-family: "SFMono-Regular", Consolas, Menlo, monospace; }
+
+    .launch-card {
+      margin-top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+    }
+    .launch-card h3 { margin: 0 0 6px; font-size: 16px; }
+    .launch-card p { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); }
+
+    footer {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 24px;
+    }
+    footer a { color: var(--primary); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="badge">Interactive HPC Pipeline Explorer &middot; SGE &amp; Slurm</div>
+      <h1>Shotgun Metagenomics Pipelines</h1>
+      <p>Switch between the <strong>Read-Based Profiling</strong> and <strong>Assembly &amp; MAG Recovery</strong> workflows below, then click any stage to inspect its tools, biological rationale, cutoffs, and HPC resources.</p>
+    </header>
+
+    <!-- Controls -->
+    <div class="controls">
+      <div class="pill-tabs" role="tablist">
+        <button id="tab-read" class="pill-btn active-read" onclick="selectPipeline('read')">Pipeline A: Read-Based Profiling</button>
+        <button id="tab-mag" class="pill-btn" onclick="selectPipeline('mag')">Pipeline B: Assembly &amp; MAG Recovery</button>
+      </div>
+      <label class="toggle-wrap">
+        <input id="host-toggle" type="checkbox" checked onchange="render()" />
+        Host DNA Removal (<code>RUN_HOST_REMOVAL</code>)
+      </label>
+    </div>
+
+    <!-- Interactive Flowchart + Inspector -->
+    <div class="explorer">
+      <div class="flow-col">
+        <h2 id="flow-heading">Click a step to inspect</h2>
+        <div id="flow-nodes"></div>
+      </div>
+
+      <div class="detail-col" id="detail-panel"></div>
+    </div>
+
+    <!-- Launch Command Card -->
+    <div class="launch-card" id="launch-card"></div>
+
+    <footer>
+      <a href="https://github.com/rahulnccs/shotgun-metagenomics-pipeline" target="_blank" rel="noopener">View Repository on GitHub</a> &middot;
+      Modular SGE &amp; Slurm HPC Pipelines
+    </footer>
+  </div>
+
+  <script>
+    const sharedSteps = [
+      {
+        id: 'fastp',
+        num: 'Step 1',
+        name: 'Adapter & Quality Trimming',
+        tools: 'fastp',
+        mode: 'Per-Sample Array',
+        script: 'scripts/01_fastp.sh',
+        env: 'envs/qc_env.yml',
+        resources: '2 CPUs · 4G RAM · 12h',
+        what: 'Automatically detects and removes Illumina adapters, trims low-quality ends (Phred < Q20, 4 bp sliding window), and discards reads shorter than 60 bp.',
+        why: 'Prevents adapter sequences and low-quality tails from causing false alignments in MetaPhlAn/HUMAnN or chimeric contigs during de novo assembly.',
+        outputs: '01_fastp/fastq/<sample>_filt_{1,2}.fastq.gz + HTML/JSON QC reports',
+        cmd: 'fastp --detect_adapter_for_pe --cut_front --cut_tail --cut_window_size 4 --cut_mean_quality 20 --length_required 60'
+      },
+      {
+        id: 'host',
+        num: 'Step 2',
+        name: 'Host DNA Removal',
+        tools: 'BMTagger (MetaWRAP read_qc)',
+        mode: 'Per-Sample Array',
+        script: 'scripts/02_host_removal.sh',
+        env: 'envs/host_removal_env.yml',
+        resources: '8 CPUs · 16G RAM · 48h',
+        what: 'Decompresses filtered reads onto node-local /scratch, removes host (e.g. human/mouse) sequences via BMTagger, and re-compresses clean microbial reads.',
+        why: 'Eliminates host DNA contamination (and satisfies PHI/privacy requirements for human cohorts). Toggle OFF for soil, water, or environmental metagenomes.',
+        outputs: '02_host_removed/<sample>_pure_{1,2}.fastq.gz',
+        cmd: 'metawrap read_qc --skip-trimming --skip-pre-qc-report --skip-post-qc-report -t $THREADS'
+      }
+    ];
+
+    const pipelines = {
+      read: {
+        title: 'Pipeline A: Read-Based Steps',
+        launcher: 'run_read_based.sh',
+        config: 'config/read_based.env',
+        steps: [
+          ...sharedSteps,
+          {
+            id: 'mc',
+            num: 'Step 3',
+            name: 'Genome Size & RPKG Normalization',
+            tools: 'MicrobeCensus',
+            mode: 'Per-Sample Array',
+            script: 'scripts/03_microbecensus.sh',
+            env: 'envs/microbecensus_env.yml',
+            resources: '4 CPUs · 4G RAM · 24h',
+            what: 'Estimates each sample’s Average Genome Size (AGS) and number of microbial genome equivalents using universal single-copy marker genes.',
+            why: 'Enables RPKG (Reads Per Kilobase per Genome Equivalent) normalization—correcting for genome-size differences when comparing gene abundances across communities.',
+            outputs: '03_microbecensus/<sample>_microbecensus.txt',
+            cmd: 'run_microbe_census.py -v -t $THREADS R1.fastq.gz,R2.fastq.gz out_microbecensus.txt'
+          },
+          {
+            id: 'bio',
+            num: 'Step 4',
+            name: 'Taxonomic & Functional Profiling',
+            tools: 'MetaPhlAn 4 + HUMAnN 4',
+            mode: 'Per-Sample Array',
+            script: 'scripts/04_metaphlan_humann.sh',
+            env: 'envs/biobakery4_env.yml',
+            resources: '4 CPUs · 48G RAM · 48h',
+            what: 'MetaPhlAn 4 estimates species-level (SGB) abundances via clade-specific markers; HUMAnN 4 reuses that taxonomic profile for tiered ChocoPhlAn + UniRef90 functional profiling.',
+            why: 'Fast, sensitive profiling of known taxa, gene families, and MetaCyc pathways—runs on node-local /scratch with automatic resume-skip.',
+            outputs: '04_metaphlan/<sample>_metaphlan.tsv & 04_humann/<sample>/*_{genefamilies,pathabundance}.tsv',
+            cmd: 'metaphlan ... -t rel_ab_w_read_stats --stat_q 0.2 --perc_nonzero 0.33\nhumann --taxonomic-profile $MPA_OUT --nucleotide-database $CHOCOPHLAN_DB --protein-database $UNIREF_DB'
+          },
+          {
+            id: 'agg',
+            num: 'Step 5',
+            name: 'Cohort-Level KO Aggregation',
+            tools: 'HUMAnN Utility Suite',
+            mode: 'Cohort Gather',
+            script: 'scripts/05_humann_aggregate.sh',
+            env: 'envs/biobakery4_env.yml',
+            resources: '4 CPUs · 64G RAM · 8h',
+            what: 'Waits for all Step 4 samples to finish, joins per-sample tables, regroups UniRef90 -> KEGG Orthologs (KO), splits stratified/unstratified tables, and adds human-readable KO names.',
+            why: 'Produces a single, analysis-ready Feature × Sample matrix for R (CLR + LMM, MaAsLin 3, SPIEC-EASI).',
+            outputs: '05_combined/<cohort>_KO_unstratified_named.tsv & <cohort>_pathabundance_unstratified.tsv',
+            cmd: 'humann_join_tables -> humann_regroup_table (UniRef90 -> KO) -> humann_split_stratified_table -> humann_rename_table'
+          }
+        ]
+      },
+      mag: {
+        title: 'Pipeline B: Assembly & MAG Steps',
+        launcher: 'run_mag_assembly.sh',
+        config: 'config/mag_assembly.env',
+        steps: [
+          ...sharedSteps,
+          {
+            id: 'asm',
+            num: 'Step 6',
+            name: 'De Novo Metagenome Assembly',
+            tools: 'MEGAHIT or metaSPAdes',
+            mode: 'Per-Sample Array',
+            script: 'scripts/06_assembly.sh',
+            env: 'envs/mag_assembly_env.yml',
+            resources: '16 CPUs · 16G/core · 48h',
+            what: 'Assembles clean paired-end reads into contiguous sequences (contigs >= 1,500 bp). Toggle between MEGAHIT (fast, memory-efficient) and metaSPAdes (higher contiguity) in config.',
+            why: 'Recovers novel, uncultivated microbes and full biosynthetic/metabolic operons missing from reference databases.',
+            outputs: '06_assembly/<sample>/<sample>_contigs.fa',
+            cmd: 'megahit -1 R1.fq.gz -2 R2.fq.gz -t $THREADS --min-contig-len 1500 -o megahit_out'
+          },
+          {
+            id: 'bin',
+            num: 'Step 7',
+            name: 'Read Mapping & Genome Binning',
+            tools: 'Bowtie2 + samtools + MetaBAT2',
+            mode: 'Per-Sample Array',
+            script: 'scripts/07_binning.sh',
+            env: 'envs/mag_assembly_env.yml',
+            resources: '8 CPUs · 8G RAM · 24h',
+            what: 'Maps clean reads back to assembled contigs to compute coverage depth, then clusters contigs by tetranucleotide composition + coverage depth into putative MAG bins.',
+            why: 'Groups fragmented contigs belonging to the same microbial genome into discrete bins.',
+            outputs: '07_bins/<sample>/<sample>_bin.*.fa',
+            cmd: 'bowtie2 -> samtools sort -> jgi_summarize_bam_contig_depths -> metabat2 -m 1500'
+          },
+          {
+            id: 'checkm2',
+            num: 'Step 8',
+            name: 'Cohort MAG Quality Control',
+            tools: 'CheckM2 (MIMAG Filter)',
+            mode: 'Cohort Gather',
+            script: 'scripts/08_checkm2.sh',
+            env: 'envs/mag_qc_tax_env.yml',
+            resources: '16 CPUs · 16G RAM · 48h',
+            what: 'Predicts completeness and contamination for all MAG bins across the cohort and filters against MIMAG thresholds (default Medium-Quality: >=50% complete, <=10% contamination; HQ: >90% / <5%).',
+            why: 'Removes incomplete or chimeric bins before downstream dereplication and ecological modeling.',
+            outputs: '08_checkm2/checkm2_out/quality_report.tsv & 08_checkm2/passed_bins/',
+            cmd: 'checkm2 predict --input all_bins_links --output-directory checkm2_out --database_path $CHECKM2_DB'
+          },
+          {
+            id: 'magcat',
+            num: 'Step 9',
+            name: 'Dereplication, Taxonomy & Abundance',
+            tools: 'dRep + GTDB-Tk + CoverM',
+            mode: 'Cohort Gather',
+            script: 'scripts/09_drep_gtdb_coverm.sh',
+            env: 'envs/mag_qc_tax_env.yml',
+            resources: '16 CPUs · 16G RAM · 48h',
+            what: '1) dRep collapses redundant MAGs across samples at 95% ANI into species-level reps; 2) GTDB-Tk assigns standardized taxonomy; 3) CoverM maps all samples’ reads (>=95% identity, >=10% breadth) to quantify MAG abundance.',
+            why: 'Delivers a clean, non-redundant MAG × Sample abundance table (relative abundance, TPM, trimmed_mean, covered_fraction) ready for CLR + LMM and SPIEC-EASI.',
+            outputs: '09_mag_catalog/{drep,gtdbtk,coverm/<cohort>_mag_abundance.tsv}',
+            cmd: 'dRep dereplicate -sa 0.95 -> gtdbtk classify_wf -> coverm genome --min-read-percent-identity 95 --min-covered-fraction 0.10'
+          }
+        ]
+      }
+    };
+
+    let currentPipe = 'read';
+    let selectedId = 'fastp';
+
+    function selectPipeline(key) {
+      currentPipe = key;
+      const steps = pipelines[key].steps;
+      if (!steps.some(s => s.id === selectedId)) {
+        selectedId = steps[2].id;
+      }
+      render();
+    }
+
+    function selectStep(id) {
+      selectedId = id;
+      render();
+    }
+
+    function render() {
+      const hostOn = document.getElementById('host-toggle').checked;
+      const p = pipelines[currentPipe];
+
+      document.getElementById('tab-read').className = 'pill-btn' + (currentPipe === 'read' ? ' active-read' : '');
+      document.getElementById('tab-mag').className = 'pill-btn' + (currentPipe === 'mag' ? ' active-mag' : '');
+      document.getElementById('flow-heading').textContent = p.title;
+
+      // Render Flowchart Nodes
+      const container = document.getElementById('flow-nodes');
+      container.innerHTML = '';
+      p.steps.forEach((s, idx) => {
+        const isSkipped = (s.id === 'host' && !hostOn);
+        const isSelected = (s.id === selectedId);
+        let cls = 'step-node';
+        if (isSelected) cls += (currentPipe === 'mag' ? ' mag-selected' : ' selected');
+        if (isSkipped) cls += ' skipped';
+
+        const tagCls = isSkipped ? 'tag-skip' : (s.mode === 'Cohort Gather' ? 'tag-gather' : 'tag-array');
+        const tagTxt = isSkipped ? 'Skipped (Env/Soil)' : s.mode;
+
+        const div = document.createElement('div');
+        div.className = cls;
+        div.onclick = () => selectStep(s.id);
+        div.innerHTML = `
+          <div class="step-top"><span>${s.num}</span><span class="tag ${tagCls}">${tagTxt}</span></div>
+          <div class="step-name">${s.name}</div>
+          <div class="step-tools">${s.tools}</div>
+        `;
+        container.appendChild(div);
+
+        if (idx < p.steps.length - 1) {
+          const arr = document.createElement('div');
+          arr.className = 'arrow';
+          arr.innerHTML = '&#8595;';
+          container.appendChild(arr);
+        }
+      });
+
+      // Render Detail Panel
+      const s = p.steps.find(x => x.id === selectedId) || p.steps[0];
+      const hostBanner = (s.id === 'host' && !hostOn)
+        ? '<p style="color:#b45309; font-weight:600; background:#fffbeb; padding:8px 12px; border-radius:6px; border-left:3px solid #d97706;">Currently toggled OFF (RUN_HOST_REMOVAL="false"). Downstream steps automatically read directly from Step 1 (fastp) outputs.</p>'
+        : '';
+
+      document.getElementById('detail-panel').innerHTML = `
+        <div class="detail-header">
+          <h2>${s.num}: ${s.name}</h2>
+          <span class="script-pill">${s.script}</span>
+        </div>
+        ${hostBanner}
+        <div class="info-grid">
+          <div class="stat-box"><div class="lbl">Core Tool(s)</div><div class="val">${s.tools}</div></div>
+          <div class="stat-box"><div class="lbl">Execution Mode</div><div class="val">${s.mode}</div></div>
+          <div class="stat-box"><div class="lbl">Default HPC Resources</div><div class="val">${s.resources}</div></div>
+          <div class="stat-box"><div class="lbl">Conda Recipe</div><div class="val"><code>${s.env}</code></div></div>
+        </div>
+        <div class="detail-section">
+          <h3>What It Does</h3>
+          <p>${s.what}</p>
+          <h3>Why It Matters</h3>
+          <p>${s.why}</p>
+          <h3>Key Output Files</h3>
+          <p><code>${s.outputs}</code></p>
+          <h3>Core Command</h3>
+          <pre><code>${s.cmd}</code></pre>
+        </div>
+      `;
+
+      // Render Launch Card
+      const cfgName = currentPipe === 'read' ? 'my_read_based.env' : 'my_mag_assembly.env';
+      document.getElementById('launch-card').innerHTML = `
+        <h3>How to Run ${currentPipe === 'read' ? 'Pipeline A (Read-Based Only)' : 'Pipeline B (Assembly & MAG Only)'}</h3>
+        <p>Copy <code>${p.config}</code> into your project folder on <code>/scratch</code>, set <code>RAW_FASTQ_DIR</code>, <code>OUTPUT_DIR</code>, and <code>RUN_HOST_REMOVAL="${hostOn}"</code>, then launch:</p>
+        <pre><code>cp ~/pipelines/shotgun-metagenomics-pipeline/${p.config} ${cfgName}
+bash ~/pipelines/shotgun-metagenomics-pipeline/${p.launcher} ${cfgName} --dry-run
+bash ~/pipelines/shotgun-metagenomics-pipeline/${p.launcher} ${cfgName}</code></pre>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>
