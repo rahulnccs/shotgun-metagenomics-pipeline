@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>From Short Reads to MAGs — Interactive Visual Walkthrough</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --error: #dc2626;
+      --error-soft: #fef2f2;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 15px;
+    }
+
+    .container { max-width: 1000px; margin: 0 auto; padding: 26px 20px 64px; }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    header.hero {
+      background: linear-gradient(135deg, #312e81 0%, #7c3aed 100%);
+      color: #ffffff;
+      padding: 30px 30px;
+      border-radius: var(--radius);
+      margin-bottom: 22px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.18);
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    header.hero h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.25; }
+    header.hero p { margin: 0; opacity: 0.93; font-size: 14.5px; max-width: 720px; }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      margin-bottom: 22px;
+    }
+    section.card h2 {
+      margin: 0 0 12px;
+      font-size: 19px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Stage Stepper */
+    .stepper {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .step-btn {
+      flex: 1 1 150px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .step-btn span {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .step-btn:hover { border-color: var(--purple); }
+    .step-btn.active {
+      background: var(--purple);
+      border-color: var(--purple);
+      color: #ffffff;
+    }
+    .step-btn.active span { color: rgba(255,255,255,0.85); }
+
+    .stage-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .svg-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+
+    .nav-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 14px;
+      gap: 10px;
+    }
+    .nav-btn {
+      padding: 7px 14px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .nav-btn.primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+    .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .callout {
+      padding: 12px 15px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      border-left: 4px solid;
+      margin-top: 12px;
+    }
+    .callout.info { background: var(--primary-soft); border-color: var(--primary); }
+    .callout.warn { background: var(--warning-soft); border-color: var(--warning); }
+    .callout.success { background: var(--success-soft); border-color: var(--success); }
+    .callout.danger { background: var(--error-soft); border-color: var(--error); }
+
+    /* MIMAG Quality Inspector */
+    .mimag-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .m-btn {
+      padding: 8px 15px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .m-btn.hq.active { background: var(--success); border-color: var(--success); color: #fff; }
+    .m-btn.mq.active { background: var(--warning); border-color: var(--warning); color: #fff; }
+    .m-btn.lq.active { background: var(--error); border-color: var(--error); color: #fff; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13.5px;
+    }
+    .metric-row:last-child { border-bottom: none; }
+
+    code {
+      font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+      background: #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+
+    table.styled {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin-top: 10px;
+    }
+    table.styled th, table.styled td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: left;
+    }
+    table.styled th { background: var(--surface-alt); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a class="back-link" href="index.html">&larr; Back to Pipeline Explorer</a>
+
+    <header class="hero">
+      <div class="badge">Visual Metagenomics Walkthrough</div>
+      <h1>From Short Reads to MAGs: How Assembly-Based Analysis Works</h1>
+      <p>Step interactively from mixed raw sequencing reads to overlapping contigs, coverage + tetranucleotide binning, CheckM2 (Good vs. Medium vs. Bad MAGs), and how Read-Based profiling (MetaPhlAn) differs.</p>
+    </header>
+
+    <!-- PART 1: 5-STAGE INTERACTIVE WALKTHROUGH -->
+    <section class="card">
+      <h2>1. Interactive 5-Stage Walkthrough (Reads &rarr; Contigs &rarr; Bins/MAGs &rarr; Catalog)</h2>
+
+      <div class="stepper" role="tablist">
+        <button class="step-btn active" id="st-0" onclick="setStage(0)"><span>Stage 1</span>Raw Reads &amp; MetaPhlAn</button>
+        <button class="step-btn" id="st-1" onclick="setStage(1)"><span>Stage 2</span>Overlap &rarr; Contigs</button>
+        <button class="step-btn" id="st-2" onclick="setStage(2)"><span>Stage 3</span>Binning &rarr; MAGs</button>
+        <button class="step-btn" id="st-3" onclick="setStage(3)"><span>Stage 4</span>CheckM2 QC</button>
+        <button class="step-btn" id="st-4" onclick="setStage(4)"><span>Stage 5</span>dRep + GTDB + CoverM</button>
+      </div>
+
+      <div class="stage-box">
+        <div class="svg-wrap" id="stage-svg"></div>
+        <h3 id="stage-title" style="margin:0 0 6px; font-size:17px;"></h3>
+        <div id="stage-body" style="font-size:14px; color:var(--text);"></div>
+        <div id="stage-callout"></div>
+        <div class="nav-row">
+          <button class="nav-btn" id="btn-prev" onclick="setStage(currentStage - 1)">&larr; Previous Stage</button>
+          <span id="stage-counter" style="font-size:12.5px; color:var(--muted); font-weight:600;"></span>
+          <button class="nav-btn primary" id="btn-next" onclick="setStage(currentStage + 1)">Next Stage &rarr;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PART 2: GOOD vs MEDIUM vs BAD MAG (MIMAG INSPECTOR) -->
+    <section class="card">
+      <h2>2. What Makes a "Good", "Medium", or "Bad" MAG? (MIMAG Standards)</h2>
+      <p style="margin-top:0; font-size:14px; color:var(--muted);">
+        Click each quality tier below to inspect its <strong>single-copy marker genes</strong> (how <code>CheckM2</code> measures completeness &amp; contamination) and assembly contiguity (<code>N50</code>):
+      </p>
+
+      <div class="mimag-tabs">
+        <button class="m-btn hq active" id="m-hq" onclick="setMimag('hq')">Good (High-Quality MAG)</button>
+        <button class="m-btn mq" id="m-mq" onclick="setMimag('mq')">Medium-Quality MAG</button>
+        <button class="m-btn lq" id="m-lq" onclick="setMimag('lq')">Bad (Low-Quality / Chimeric Bin)</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="svg-wrap" id="mimag-svg" style="margin:0;"></div>
+        <div id="mimag-details"></div>
+      </div>
+    </section>
+
+    <!-- PART 3: READ-BASED vs ASSEMBLY-BASED COMPARISON -->
+    <section class="card">
+      <h2>3. Quick Summary: Where MetaPhlAn (Read-Based) vs. MAGs Fit</h2>
+      <table class="styled">
+        <thead>
+          <tr>
+            <th>Question</th>
+            <th>Read-Based (<code>MetaPhlAn 4</code> / <code>HUMAnN 4</code>)</th>
+            <th>Assembly &amp; MAGs (<code>MEGAHIT</code> &rarr; <code>MetaBAT2</code> &rarr; <code>CheckM2</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>How it works</strong></td>
+            <td>Maps raw short reads directly to ~100–200 core clade marker genes (no assembly).</td>
+            <td>Stitches overlapping reads into contigs, groups contigs into whole genomes (MAGs).</td>
+          </tr>
+          <tr>
+            <td><strong>Detects rare species?</strong></td>
+            <td><strong>Yes</strong> — even 0.01% abundance if marker reads are present.</td>
+            <td>Needs ~5–10&times; coverage to assemble a good MAG.</td>
+          </tr>
+          <tr>
+            <td><strong>Discovers novel species/genes?</strong></td>
+            <td><strong>No</strong> — limited to reference databases.</td>
+            <td><strong>Yes</strong> — recovers uncultivated genomes, accessory operons, phages &amp; SNVs.</td>
+          </tr>
+          <tr>
+            <td><strong>Compute cost</strong></td>
+            <td>Low–Moderate (4 CPUs, ~48 GB RAM).</td>
+            <td>High (16+ CPUs, 64–256+ GB RAM for complex communities).</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const stages = [
+      {
+        title: 'Stage 1: Mixed Short Reads (fastp + BMTagger) — and Where MetaPhlAn Branches Off',
+        svg: `
+          <svg viewBox="0 0 760 205" style="width:100%; height:auto;">
+            <text x="15" y="22" font-size="13" font-weight="700" fill="#0f172a">Clean Short Reads (~150 bp each) — DNA from 3 different microbes jumbled together:</text>
+            <!-- Mixed reads -->
+            <rect x="20" y="38" width="58" height="12" rx="4" fill="#2563eb"/><rect x="92" y="38" width="58" height="12" rx="4" fill="#0d9488"/>
+            <rect x="165" y="38" width="58" height="12" rx="4" fill="#d97706"/><rect x="238" y="38" width="58" height="12" rx="4" fill="#2563eb"/>
+            <rect x="35" y="58" width="58" height="12" rx="4" fill="#2563eb"/><rect x="108" y="58" width="58" height="12" rx="4" fill="#d97706"/>
+            <rect x="180" y="58" width="58" height="12" rx="4" fill="#0d9488"/><rect x="252" y="58" width="58" height="12" rx="4" fill="#2563eb"/>
+            <rect x="20" y="78" width="58" height="12" rx="4" fill="#0d9488"/><rect x="95" y="78" width="58" height="12" rx="4" fill="#2563eb"/>
+            <rect x="170" y="78" width="58" height="12" rx="4" fill="#2563eb"/><rect x="242" y="78" width="58" height="12" rx="4" fill="#d97706"/>
+            <text x="20" y="112" font-size="11.5" fill="#2563eb" font-weight="700">■ Microbe A (High depth)</text>
+            <text x="165" y="112" font-size="11.5" fill="#0d9488" font-weight="700">■ Microbe B (Med)</text>
+            <text x="278" y="112" font-size="11.5" fill="#d97706" font-weight="700">■ Microbe C (Low)</text>
+
+            <!-- Arrow to MetaPhlAn -->
+            <line x1="340" y1="62" x2="415" y2="62" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,3"/>
+            <polygon points="415,57 427,62 415,67" fill="#2563eb"/>
+
+            <!-- MetaPhlAn Box -->
+            <rect x="432" y="24" width="310" height="82" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+            <text x="448" y="46" font-size="13" font-weight="700" fill="#1e40af">Read-Based Branch: MetaPhlAn 4</text>
+            <text x="448" y="65" font-size="12" fill="#334155">Maps short reads directly to ~100–200</text>
+            <text x="448" y="81" font-size="12" fill="#334155">core clade marker genes (no assembly!).</text>
+            <text x="448" y="97" font-size="11.5" fill="#2563eb" font-weight="600">&rarr; Outputs species abundance table fast.</text>
+
+            <!-- Arrow down to Assembly -->
+            <line x1="160" y1="126" x2="160" y2="168" stroke="#7c3aed" stroke-width="2.5"/>
+            <polygon points="155,166 160,178 165,166" fill="#7c3aed"/>
+            <text x="175" y="156" font-size="12.5" font-weight="700" fill="#7c3aed">Assembly Branch continues to Stage 2 (MEGAHIT / metaSPAdes) &rarr;</text>
+          </svg>
+        `,
+        body: 'Sequencing shreds every bacterial genome in your sample into millions of short ~150 bp reads. After <code>fastp</code> trims adapters/low-quality bases and <code>BMTagger</code> removes host DNA, <strong>MetaPhlAn 4</strong> simply matches reads against known core marker genes to count species—skipping assembly altogether. To recover full genomes (MAGs), we move to Stage 2.',
+        callout: '<div class="callout info"><strong>Key difference:</strong> MetaPhlAn looks only at known core marker genes in a database; assembly tries to put the entire genomic puzzle back together from scratch!</div>'
+      },
+      {
+        title: 'Stage 2: De Novo Assembly — Overlapping Short Reads Stitch into Contigs (MEGAHIT / metaSPAdes)',
+        svg: `
+          <svg viewBox="0 0 760 205" style="width:100%; height:auto;">
+            <text x="15" y="22" font-size="13" font-weight="700" fill="#0f172a">Short reads with identical overlapping ends (k-mers) stitch together into long Contigs:</text>
+            <!-- Overlapping Blue Reads -->
+            <rect x="25" y="40" width="85" height="11" rx="3" fill="#60a5fa"/>
+            <rect x="75" y="54" width="85" height="11" rx="3" fill="#3b82f6"/>
+            <rect x="125" y="40" width="85" height="11" rx="3" fill="#2563eb"/>
+            <rect x="175" y="54" width="85" height="11" rx="3" fill="#1d4ed8"/>
+            <rect x="225" y="40" width="85" height="11" rx="3" fill="#3b82f6"/>
+            <text x="125" y="84" font-size="12" fill="#1e40af" font-weight="700">&#8595; Stitch overlaps (de Bruijn k-mer graph)</text>
+            <rect x="25" y="96" width="285" height="20" rx="5" fill="#2563eb"/>
+            <text x="167" y="110" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Contig 1 (e.g., 45,000 bp) — Microbe A</text>
+
+            <!-- Gap explanation -->
+            <rect x="330" y="96" width="52" height="20" rx="4" fill="#fef2f2" stroke="#dc2626" stroke-dasharray="4,3"/>
+            <text x="356" y="110" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">GAP</text>
+
+            <!-- Second Blue Contig -->
+            <rect x="400" y="96" width="170" height="20" rx="5" fill="#2563eb"/>
+            <text x="485" y="110" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Contig 2 (22,000 bp) — A</text>
+
+            <!-- Teal & Amber Contigs mixed in same FASTA -->
+            <rect x="25" y="140" width="210" height="20" rx="5" fill="#0d9488"/>
+            <text x="130" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Contig 3 (31,000 bp) — Microbe B</text>
+
+            <rect x="255" y="140" width="150" height="20" rx="5" fill="#d97706"/>
+            <text x="330" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Contig 4 (12 kb) — C</text>
+
+            <rect x="425" y="140" width="185" height="20" rx="5" fill="#0d9488"/>
+            <text x="517" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Contig 5 (18,000 bp) — B</text>
+
+            <text x="25" y="186" font-size="12" fill="#475569">Output: one single FASTA file with thousands of contigs (&ge;1,500 bp)—we still don't know which contigs belong to the same microbe!</text>
+          </svg>
+        `,
+        body: 'Assemblers like <code>MEGAHIT</code> or <code>metaSPAdes</code> build a <strong>de Bruijn k-mer graph</strong> to stitch overlapping short reads into long contiguous DNA pieces called <strong>contigs</strong> (thousands to hundreds of thousands of bp long). Because genomes have repetitive regions (like 16S rRNA operons) and coverage dips, assembly breaks into multiple separate contigs per genome.',
+        callout: '<div class="callout warn"><strong>Important correction!</strong> Short <em>reads</em> overlap to form contigs—but <strong>contigs do NOT overlap</strong> to form a MAG! Instead, Stage 3 (Binning) groups non-overlapping contigs from the same genome using their DNA signature &amp; coverage depth.</div>'
+      },
+      {
+        title: 'Stage 3: Mapping & Binning — Grouping Contigs into MAGs (Bowtie2 + MetaBAT2)',
+        svg: `
+          <svg viewBox="0 0 760 220" style="width:100%; height:auto;">
+            <text x="15" y="20" font-size="13" font-weight="700" fill="#0f172a">How MetaBAT2 knows Contig 1 &amp; Contig 2 belong to the SAME genome (without overlapping!):</text>
+            <!-- 2D Scatter Plot -->
+            <line x1="65" y1="185" x2="365" y2="185" stroke="#475569" stroke-width="2"/>
+            <line x1="65" y1="35" x2="65" y2="185" stroke="#475569" stroke-width="2"/>
+            <text x="215" y="208" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">Tetranucleotide Frequency / GC% (DNA Fingerprint)</text>
+            <text x="22" y="112" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569" transform="rotate(-90 22 112)">Coverage Depth (Bowtie2)</text>
+
+            <!-- Cluster A (Blue) -->
+            <ellipse cx="140" cy="68" rx="46" ry="24" fill="#eff6ff" stroke="#2563eb" stroke-width="2" stroke-dasharray="4,3"/>
+            <circle cx="122" cy="64" r="5" fill="#2563eb"/><circle cx="138" cy="74" r="5" fill="#2563eb"/>
+            <circle cx="155" cy="62" r="5" fill="#2563eb"/><circle cx="144" cy="58" r="5" fill="#2563eb"/>
+            <text x="140" y="39" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">Bin 1 = MAG A</text>
+
+            <!-- Cluster B (Teal) -->
+            <ellipse cx="285" cy="112" rx="46" ry="24" fill="#f0fdfa" stroke="#0d9488" stroke-width="2" stroke-dasharray="4,3"/>
+            <circle cx="270" cy="108" r="5" fill="#0d9488"/><circle cx="288" cy="118" r="5" fill="#0d9488"/>
+            <circle cx="302" cy="105" r="5" fill="#0d9488"/><circle cx="280" cy="102" r="5" fill="#0d9488"/>
+            <text x="285" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">Bin 2 = MAG B</text>
+
+            <!-- Cluster C (Amber) -->
+            <ellipse cx="185" cy="156" rx="42" ry="18" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="4,3"/>
+            <circle cx="170" cy="155" r="5" fill="#d97706"/><circle cx="192" cy="160" r="5" fill="#d97706"/>
+            <circle cx="204" cy="151" r="5" fill="#d97706"/>
+            <text x="255" y="160" font-size="11.5" font-weight="700" fill="#b45309">Bin 3 = MAG C</text>
+
+            <!-- Right side explanation -->
+            <rect x="410" y="38" width="330" height="150" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+            <text x="428" y="64" font-size="13" font-weight="700" fill="#0f172a">Two Signals Used for Binning:</text>
+            <text x="428" y="88" font-size="12" fill="#334155"><tspan font-weight="700" fill="#2563eb">1. Coverage Depth (Bowtie2):</tspan> Contigs from the</text>
+            <text x="428" y="104" font-size="12" fill="#334155">same bacterium have the same read depth (e.g. 50&times;).</text>
+            <text x="428" y="130" font-size="12" fill="#334155"><tspan font-weight="700" fill="#7c3aed">2. Tetranucleotide Freq (TNF):</tspan> Each species has</text>
+            <text x="428" y="146" font-size="12" fill="#334155">a unique 4-mer DNA composition &amp; GC% signature.</text>
+            <text x="428" y="172" font-size="12" font-weight="700" fill="#16a34a">Result: Each cluster of contigs = 1 MAG (.fa file)!</text>
+          </svg>
+        `,
+        body: 'First, <code>Bowtie2</code> maps the clean reads back onto the assembled contigs to calculate each contig’s <strong>coverage depth</strong> (<code>jgi_summarize_bam_contig_depths</code>). Then <code>MetaBAT2</code> clusters contigs that share the same <strong>coverage depth</strong> AND <strong>tetranucleotide DNA composition</strong> into separate genome bins—each bin is a draft <strong>Metagenome-Assembled Genome (MAG)</strong>.',
+        callout: '<div class="callout success"><strong>Mental model:</strong> Imagine 3 shredded books mixed on a floor. You don’t need pages to overlap—you sort them into 3 piles by <strong>font style (tetranucleotide signature)</strong> and <strong>how many copies of each book were printed (coverage depth)</strong>!</div>'
+      },
+      {
+        title: 'Stage 4: MAG Quality Control — Filtering Good vs. Bad Bins (CheckM2)',
+        svg: `
+          <svg viewBox="0 0 760 175" style="width:100%; height:auto;">
+            <text x="15" y="22" font-size="13" font-weight="700" fill="#0f172a">CheckM2 inspects universal single-copy marker genes inside every MAG bin:</text>
+            <!-- HQ -->
+            <rect x="20" y="40" width="225" height="115" rx="9" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+            <text x="35" y="64" font-size="13.5" font-weight="700" fill="#15803d">High-Quality (Good)</text>
+            <text x="35" y="86" font-size="12" fill="#334155">&bull; Completeness: <tspan font-weight="700">&gt; 90%</tspan></text>
+            <text x="35" y="105" font-size="12" fill="#334155">&bull; Contamination: <tspan font-weight="700">&lt; 5%</tspan></text>
+            <text x="35" y="124" font-size="12" fill="#334155">&bull; rRNAs (5S/16S/23S) + &ge;18 tRNAs</text>
+            <text x="35" y="144" font-size="11.5" font-weight="700" fill="#16a34a">&#10003; KEEP (Gold standard)</text>
+
+            <!-- MQ -->
+            <rect x="267" y="40" width="225" height="115" rx="9" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+            <text x="282" y="64" font-size="13.5" font-weight="700" fill="#b45309">Medium-Quality</text>
+            <text x="282" y="86" font-size="12" fill="#334155">&bull; Completeness: <tspan font-weight="700">&ge; 50%</tspan></text>
+            <text x="282" y="105" font-size="12" fill="#334155">&bull; Contamination: <tspan font-weight="700">&lt; 10%</tspan></text>
+            <text x="282" y="124" font-size="12" fill="#334155">&bull; Usable for taxonomy &amp; abundance</text>
+            <text x="282" y="144" font-size="11.5" font-weight="700" fill="#d97706">&#10003; KEEP (Standard cutoff)</text>
+
+            <!-- LQ -->
+            <rect x="514" y="40" width="225" height="115" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+            <text x="529" y="64" font-size="13.5" font-weight="700" fill="#b91c1c">Low-Quality / Chimeric</text>
+            <text x="529" y="86" font-size="12" fill="#334155">&bull; Completeness: <tspan font-weight="700">&lt; 50%</tspan></text>
+            <text x="529" y="105" font-size="12" fill="#334155">&bull; OR Contamination: <tspan font-weight="700">&ge; 10%</tspan></text>
+            <text x="529" y="124" font-size="12" fill="#334155">&bull; Missing half genome or 2 mixed!</text>
+            <text x="529" y="144" font-size="11.5" font-weight="700" fill="#dc2626">&#10007; DISCARD</text>
+          </svg>
+        `,
+        body: 'Because binning is automated, some bins are incomplete fragments and others accidentally merge two microbes together (chimeric bins). <code>CheckM2</code> predicts <strong>Completeness</strong> (what % of expected single-copy genes are present) and <strong>Contamination</strong> (what % appear in 2+ copies, meaning DNA from another microbe snuck in). See Section 2 below for an interactive deep-dive!',
+        callout: '<div class="callout info"><strong>MIMAG Standards:</strong> Defined by Bowers et al. (<em>Nature Biotechnology</em>, led by DOE JGI researchers!)—the universal community rulebook for publishing MAGs.</div>'
+      },
+      {
+        title: 'Stage 5: Cohort Dereplication, Taxonomy & Abundance (dRep → GTDB-Tk → CoverM)',
+        svg: `
+          <svg viewBox="0 0 760 170" style="width:100%; height:auto;">
+            <!-- dRep -->
+            <rect x="18" y="30" width="215" height="115" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+            <text x="32" y="54" font-size="13.5" font-weight="700" fill="#6d28d9">1. dRep (95% ANI)</text>
+            <text x="32" y="76" font-size="12" fill="#334155">50 patients all assemble</text>
+            <text x="32" y="92" font-size="12" fill="#334155">B. caccae MAGs &rarr; collapses</text>
+            <text x="32" y="108" font-size="12" fill="#334155">into 1 best species rep</text>
+            <text x="32" y="128" font-size="11.5" font-weight="700" fill="#7c3aed">Non-redundant MAG catalog</text>
+
+            <line x1="235" y1="87" x2="265" y2="87" stroke="#64748b" stroke-width="2.5"/>
+            <polygon points="263,82 275,87 263,92" fill="#64748b"/>
+
+            <!-- GTDB-Tk -->
+            <rect x="278" y="30" width="210" height="115" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+            <text x="292" y="54" font-size="13.5" font-weight="700" fill="#1e40af">2. GTDB-Tk</text>
+            <text x="292" y="76" font-size="12" fill="#334155">Places each MAG on the</text>
+            <text x="292" y="92" font-size="12" fill="#334155">120-protein tree + ANI</text>
+            <text x="292" y="108" font-size="12" fill="#334155">to assign standardized</text>
+            <text x="292" y="128" font-size="11.5" font-weight="700" fill="#2563eb">Species / Genus taxonomy</text>
+
+            <line x1="490" y1="87" x2="520" y2="87" stroke="#64748b" stroke-width="2.5"/>
+            <polygon points="518,82 530,87 518,92" fill="#64748b"/>
+
+            <!-- CoverM -->
+            <rect x="533" y="30" width="210" height="115" rx="9" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+            <text x="547" y="54" font-size="13.5" font-weight="700" fill="#15803d">3. CoverM</text>
+            <text x="547" y="76" font-size="12" fill="#334155">Maps all samples’ reads</text>
+            <text x="547" y="92" font-size="12" fill="#334155">(&ge;95% ID, &ge;10% breadth)</text>
+            <text x="547" y="108" font-size="12" fill="#334155">to the MAG catalog &rarr;</text>
+            <text x="547" y="128" font-size="11.5" font-weight="700" fill="#16a34a">MAG &times; Sample matrix for R!</text>
+          </svg>
+        `,
+        body: 'Finally, across the whole cohort: (1) <code>dRep</code> clusters redundant MAGs at <strong>95% ANI</strong> and picks the single highest-quality representative per species; (2) <code>GTDB-Tk</code> assigns standardized taxonomy; and (3) <code>CoverM</code> maps every sample’s clean reads back to the non-redundant MAG catalog to produce a clean abundance table ready for <strong>CLR + LMM</strong> and <strong>SPIEC-EASI</strong>!',
+        callout: '<div class="callout success"><strong>End goal achieved:</strong> You now have both the <em>assembled genomes</em> (for pangenomics, operons, SNVs, and metabolic models) AND a <em>cohort-wide quantitative abundance matrix</em>!</div>'
+      }
+    ];
+
+    let currentStage = 0;
+
+    function setStage(idx) {
+      if (idx < 0 || idx >= stages.length) return;
+      currentStage = idx;
+      stages.forEach((_, i) => {
+        document.getElementById('st-' + i).classList.toggle('active', i === idx);
+      });
+      const s = stages[idx];
+      document.getElementById('stage-svg').innerHTML = s.svg;
+      document.getElementById('stage-title').textContent = s.title;
+      document.getElementById('stage-body').innerHTML = s.body;
+      document.getElementById('stage-callout').innerHTML = s.callout;
+      document.getElementById('stage-counter').textContent = `Stage ${idx + 1} of ${stages.length}`;
+      document.getElementById('btn-prev').disabled = (idx === 0);
+      document.getElementById('btn-next').disabled = (idx === stages.length - 1);
+    }
+
+    // MIMAG Interactive Inspector
+    const mimagData = {
+      hq: {
+        title: 'High-Quality MAG (Good Assembly)',
+        color: '#16a34a',
+        comp: '96.5% (> 90%)',
+        cont: '1.2% (< 5%)',
+        n50: '85,000 bp (few long contigs)',
+        rna: '5S, 16S, 23S rRNAs + 20 tRNAs present',
+        verdict: 'Publication-grade genome! Suitable for metabolic modeling (CarveMe/DRAM), pangenomics, operon analysis, and strain comparisons.',
+        genes: [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0] // 19/20 single copy, 0 duplicated
+      },
+      mq: {
+        title: 'Medium-Quality MAG (Usable Draft)',
+        color: '#d97706',
+        comp: '72.0% (>= 50%)',
+        cont: '4.5% (< 10%)',
+        n50: '18,000 bp (moderate fragmentation)',
+        rna: '16S rRNA may be missing (common in short-read assembly)',
+        verdict: 'Solid draft genome! Great for GTDB-Tk taxonomy, CoverM abundance tracking across longitudinal cohorts, and presence/absence of core pathways.',
+        genes: [1,1,0,1,1,1,0,1,1,2,1,0,1,1,0,1,1,0,1,1] // 14/20 present, 1 duplicated
+      },
+      lq: {
+        title: 'Low-Quality or Chimeric Bin (Bad — Discard)',
+        color: '#dc2626',
+        comp: '42% (incomplete) OR 92% with 28% contamination',
+        cont: '28.0% (>= 10% — two microbes merged!)',
+        n50: '3,200 bp (highly fragmented)',
+        rna: 'Missing or conflicting markers from 2 different taxa',
+        verdict: 'Discard! High contamination means contigs from two different bacteria were binned together—using it would create fake hybrid metabolic pathways.',
+        genes: [2,2,0,1,2,0,2,1,0,2,0,1,2,0,1,0,2,0,1,0] // many missing + many duplicated!
+      }
+    };
+
+    function setMimag(key) {
+      ['hq', 'mq', 'lq'].forEach(k => {
+        document.getElementById('m-' + k).classList.toggle('active', k === key);
+      });
+      const d = mimagData[key];
+      let boxes = '';
+      d.genes.forEach((g, i) => {
+        const x = 18 + (i % 10) * 34;
+        const y = 46 + Math.floor(i / 10) * 44;
+        const fill = g === 1 ? '#16a34a' : (g === 2 ? '#dc2626' : '#e2e8f0');
+        const txt = g === 1 ? '1x' : (g === 2 ? '2x!' : '0');
+        const tcol = g === 0 ? '#64748b' : '#ffffff';
+        boxes += `<rect x="${x}" y="${y}" width="28" height="28" rx="5" fill="${fill}"/><text x="${x+14}" y="${y+18}" text-anchor="middle" font-size="11" font-weight="700" fill="${tcol}">${txt}</text>`;
+      });
+
+      document.getElementById('mimag-svg').innerHTML = `
+        <svg viewBox="0 0 375 165" style="width:100%; height:auto;">
+          <text x="18" y="24" font-size="12.5" font-weight="700" fill="#0f172a">20 Expected Single-Copy Marker Genes in This Bin:</text>
+          ${boxes}
+          <text x="18" y="150" font-size="11.5" fill="#16a34a" font-weight="700">■ 1x = Present (Good)</text>
+          <text x="148" y="150" font-size="11.5" fill="#64748b" font-weight="700">■ 0 = Missing</text>
+          <text x="242" y="150" font-size="11.5" fill="#dc2626" font-weight="700">■ 2x! = Contaminant</text>
+        </svg>
+      `;
+
+      document.getElementById('mimag-details').innerHTML = `
+        <h3 style="margin:0 0 8px; color:${d.color};">${d.title}</h3>
+        <div class="metric-row"><span><strong>Completeness</strong></span><span>${d.comp}</span></div>
+        <div class="metric-row"><span><strong>Contamination</strong></span><span>${d.cont}</span></div>
+        <div class="metric-row"><span><strong>Typical N50</strong></span><span>${d.n50}</span></div>
+        <div class="metric-row"><span><strong>rRNA / tRNA</strong></span><span>${d.rna}</span></div>
+        <p style="margin:12px 0 0; font-size:13.5px; color:var(--muted);"><strong>Bottom line:</strong> ${d.verdict}</p>
+      `;
+    }
+
+    setStage(0);
+    setMimag('hq');
+  </script>
+</body>
+</html>
