@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Pipeline A Launcher: Read-Based Shotgun Metagenomics Profiling
+# Pipeline A Launcher: Read-Based Shotgun Metagenomics Profiling (Slurm)
 # Runs ONLY: fastp -> (optional host removal) -> MicrobeCensus + MetaPhlAn 4 + HUMAnN 4 -> KO Aggregation
 #
 # Usage:
@@ -41,10 +41,9 @@ N_SAMPLES=$(awk 'NR > 1 && NF > 0 {count++} END {print count+0}' "$SAMPLESHEET")
 MAX_CONC="${MAX_CONCURRENT:-50}"
 
 echo "============================================================"
-echo " Pipeline     : READ-BASED PROFILING (MicrobeCensus + bioBakery 4)"
+echo " Pipeline     : READ-BASED PROFILING (Slurm)"
 echo " Cohort       : ${COHORT_NAME}"
-echo " Scheduler    : ${SCHEDULER} (max concurrent: ${MAX_CONC})"
-echo " Samples      : ${N_SAMPLES} (from ${SAMPLESHEET})"
+echo " Samples      : ${N_SAMPLES} (max concurrent: ${MAX_CONC})"
 echo " Host Removal : ${RUN_HOST_REMOVAL:-true}"
 echo " Output Dir   : ${OUTPUT_DIR}"
 echo " Dry Run      : ${DRY_RUN}"
@@ -52,29 +51,23 @@ echo "============================================================"
 
 submit_job() {
     local name="$1" script="$2" cpus="$3" mem="$4" walltime="$5" is_array="$6" dep_id="${7:-}"
-    local cmd=()
-    if [[ "$SCHEDULER" == "sge" ]]; then
-        cmd=(qsub -terse -cwd -V -N "$name" -pe smp "$cpus" -l "mem_free=${mem}" -l "h_rt=${walltime}" -o "${LOG_DIR}/" -e "${LOG_DIR}/")
-        [[ "$is_array" == "true" ]] && cmd+=(-t "1-${N_SAMPLES}" -tc "$MAX_CONC")
-        [[ -n "$dep_id" ]] && cmd+=(-hold_jid "$dep_id")
-        cmd+=("$script" "$CONFIG_FILE")
-    elif [[ "$SCHEDULER" == "slurm" ]]; then
-        cmd=(sbatch --parsable --job-name="$name" --cpus-per-task="$cpus" --mem="$mem" --time="$walltime"
-             --output="${LOG_DIR}/${name}_%A_%a.log" --error="${LOG_DIR}/${name}_%A_%a.err")
-        [[ "$is_array" == "true" ]] && cmd+=(--array="1-${N_SAMPLES}%${MAX_CONC}")
-        [[ -n "$dep_id" ]] && cmd+=(--dependency="afterok:${dep_id}")
-        cmd+=("$script" "$CONFIG_FILE")
-    else
-        echo "[ERROR] Unsupported SCHEDULER='${SCHEDULER}'. Use 'sge' or 'slurm'." >&2; exit 1
-    fi
+    local cmd=(sbatch --parsable --job-name="$name"
+               --cpus-per-task="$cpus" --mem="$mem" --time="$walltime"
+               --output="${LOG_DIR}/${name}_%A_%a.log"
+               --error="${LOG_DIR}/${name}_%A_%a.err")
+    [[ -n "${SLURM_PARTITION:-}" ]] && cmd+=(--partition="$SLURM_PARTITION")
+    [[ -n "${SLURM_ACCOUNT:-}" ]] && cmd+=(--account="$SLURM_ACCOUNT")
+    [[ "$is_array" == "true" ]] && cmd+=(--array="1-${N_SAMPLES}%${MAX_CONC}")
+    [[ -n "$dep_id" ]] && cmd+=(--dependency="afterok:${dep_id}")
+    cmd+=("$script" "$CONFIG_FILE")
 
     if [[ "$DRY_RUN" == "true" ]]; then
         echo "[DRY-RUN] ${cmd[*]}" >&2
         echo "DRY_${name}"
     else
         local job_id
-        job_id=$("${cmd[@]}" | cut -d'.' -f1)
-        echo "[SUBMITTED] ${name} -> Job ID: ${job_id}" >&2
+        job_id=$("${cmd[@]}" | cut -d';' -f1)
+        echo "[SUBMITTED] ${name} -> Slurm Job ID: ${job_id}" >&2
         echo "$job_id"
     fi
 }

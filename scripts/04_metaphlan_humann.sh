@@ -5,12 +5,12 @@
 # ==============================================================================
 set -euo pipefail
 
-CONFIG_FILE="${1:-config/config.env}"
+CONFIG_FILE="${1:-config/read_based.env}"
 source "$CONFIG_FILE"
 
-TASK_ID="${SGE_TASK_ID:-${SLURM_ARRAY_TASK_ID:?Must run as an SGE or Slurm array job}}"
-THREADS="${NSLOTS:-${SLURM_CPUS_PER_TASK:-$BIOBAKERY_CPUS}}"
-JOB_TAG="${JOB_ID:-${SLURM_JOB_ID:-local}}"
+TASK_ID="${SLURM_ARRAY_TASK_ID:?Must run as a Slurm array job}"
+THREADS="${SLURM_CPUS_PER_TASK:-$BIOBAKERY_CPUS}"
+JOB_TAG="${SLURM_JOB_ID:-local}"
 
 LINE_NUM=$((TASK_ID + 1))
 IFS=$'\t' read -r SAMPLE _ _ < <(sed -n "${LINE_NUM}p" "$SAMPLESHEET")

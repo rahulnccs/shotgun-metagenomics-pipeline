@@ -6,10 +6,10 @@
 # ==============================================================================
 set -euo pipefail
 
-CONFIG_FILE="${1:-config/config.env}"
+CONFIG_FILE="${1:-config/mag_assembly.env}"
 source "$CONFIG_FILE"
 
-THREADS="${NSLOTS:-${SLURM_CPUS_PER_TASK:-$MAG_QC_CPUS}}"
+THREADS="${SLURM_CPUS_PER_TASK:-$MAG_QC_CPUS}"
 BINS_ROOT="${OUTPUT_DIR}/07_bins"
 QC_DIR="${OUTPUT_DIR}/08_checkm2"
 ALL_BINS_DIR="${QC_DIR}/all_bins_links"

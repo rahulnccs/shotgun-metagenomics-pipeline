@@ -102,19 +102,14 @@ case "$STEP" in
         CPUS="$BIN_CPUS"; MEM="${NEW_MEM:-$BIN_MEM}"; WALL="${NEW_TIME:-$BIN_TIME}" ;;
 esac
 
-if [[ "$SCHEDULER" == "sge" ]]; then
-    cmd=(qsub -cwd -V -N "${COHORT_NAME}_${STEP}_retry"
-         -pe smp "$CPUS" -l "mem_free=${MEM}" -l "h_rt=${WALL}"
-         -o "${LOG_DIR}/" -e "${LOG_DIR}/" -t "1-${failed_count}"
-         "$SCRIPT" "$FAILED_CFG")
-else
-    cmd=(sbatch --job-name="${COHORT_NAME}_${STEP}_retry"
-         --cpus-per-task="$CPUS" --mem="$MEM" --time="$WALL"
-         --output="${LOG_DIR}/${COHORT_NAME}_${STEP}_retry_%A_%a.log"
-         --error="${LOG_DIR}/${COHORT_NAME}_${STEP}_retry_%A_%a.err"
-         --array="1-${failed_count}"
-         "$SCRIPT" "$FAILED_CFG")
-fi
+cmd=(sbatch --job-name="${COHORT_NAME}_${STEP}_retry"
+     --cpus-per-task="$CPUS" --mem="$MEM" --time="$WALL"
+     --output="${LOG_DIR}/${COHORT_NAME}_${STEP}_retry_%A_%a.log"
+     --error="${LOG_DIR}/${COHORT_NAME}_${STEP}_retry_%A_%a.err"
+     --array="1-${failed_count}"
+     "$SCRIPT" "$FAILED_CFG")
+[[ -n "${SLURM_PARTITION:-}" ]] && cmd=(sbatch --partition="$SLURM_PARTITION" "${cmd[@]:1}")
+[[ -n "${SLURM_ACCOUNT:-}" ]] && cmd=(sbatch --account="$SLURM_ACCOUNT" "${cmd[@]:1}")
 
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "[DRY-RUN] ${cmd[*]}"

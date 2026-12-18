@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Step 1: Read QC & Adapter Trimming (fastp)
-# Supports both SGE ($SGE_TASK_ID / $NSLOTS) and Slurm ($SLURM_ARRAY_TASK_ID)
 # ==============================================================================
 set -euo pipefail
 
-CONFIG_FILE="${1:-config/config.env}"
+CONFIG_FILE="${1:-config/read_based.env}"
 source "$CONFIG_FILE"
 
-TASK_ID="${SGE_TASK_ID:-${SLURM_ARRAY_TASK_ID:?Must run as an SGE or Slurm array job}}"
-THREADS="${NSLOTS:-${SLURM_CPUS_PER_TASK:-$FASTP_CPUS}}"
+TASK_ID="${SLURM_ARRAY_TASK_ID:?Must run as a Slurm array job}"
+THREADS="${SLURM_CPUS_PER_TASK:-$FASTP_CPUS}"
 
 # Row 1 is header, so sample TASK_ID is on line (TASK_ID + 1)
 LINE_NUM=$((TASK_ID + 1))

@@ -255,7 +255,7 @@
 <body>
   <div class="container">
     <header class="hero">
-      <div class="badge">Interactive HPC Pipeline Explorer &middot; SGE &amp; Slurm</div>
+      <div class="badge">Interactive HPC Pipeline Explorer &middot; Slurm</div>
       <h1>Shotgun Metagenomics Pipelines</h1>
       <p>Switch between the <strong>Read-Based Profiling</strong> and <strong>Assembly &amp; MAG Recovery</strong> workflows below, then click any stage to inspect its tools, biological rationale, cutoffs, and HPC resources.</p>
     </header>
@@ -287,7 +287,7 @@
 
     <footer>
       <a href="https://github.com/rahulnccs/shotgun-metagenomics-pipeline" target="_blank" rel="noopener">View Repository on GitHub</a> &middot;
-      Modular SGE &amp; Slurm HPC Pipelines
+      Modular Slurm HPC Pipelines
     </footer>
   </div>
 
@@ -301,7 +301,7 @@
         mode: 'Per-Sample Array',
         script: 'scripts/01_fastp.sh',
         env: 'envs/qc_env.yml',
-        resources: '2 CPUs · 4G RAM · 12h',
+        resources: '2 CPUs · 8G RAM · 12h',
         what: 'Automatically detects and removes Illumina adapters, trims low-quality ends (Phred < Q20, 4 bp sliding window), and discards reads shorter than 60 bp.',
         why: 'Prevents adapter sequences and low-quality tails from causing false alignments in MetaPhlAn/HUMAnN or chimeric contigs during de novo assembly.',
         outputs: '01_fastp/fastq/<sample>_filt_{1,2}.fastq.gz + HTML/JSON QC reports',
@@ -315,7 +315,7 @@
         mode: 'Per-Sample Array',
         script: 'scripts/02_host_removal.sh',
         env: 'envs/host_removal_env.yml',
-        resources: '8 CPUs · 16G RAM · 48h',
+        resources: '8 CPUs · 32G RAM · 24h',
         what: 'Decompresses filtered reads onto node-local /scratch, removes host (e.g. human/mouse) sequences via BMTagger, and re-compresses clean microbial reads.',
         why: 'Eliminates host DNA contamination (and satisfies PHI/privacy requirements for human cohorts). Toggle OFF for soil, water, or environmental metagenomes.',
         outputs: '02_host_removed/<sample>_pure_{1,2}.fastq.gz',
@@ -338,7 +338,7 @@
             mode: 'Per-Sample Array',
             script: 'scripts/03_microbecensus.sh',
             env: 'envs/microbecensus_env.yml',
-            resources: '4 CPUs · 4G RAM · 24h',
+            resources: '4 CPUs · 16G RAM · 24h',
             what: 'Estimates each sample’s Average Genome Size (AGS) and number of microbial genome equivalents using universal single-copy marker genes.',
             why: 'Enables RPKG (Reads Per Kilobase per Genome Equivalent) normalization—correcting for genome-size differences when comparing gene abundances across communities.',
             outputs: '03_microbecensus/<sample>_microbecensus.txt',
@@ -388,7 +388,7 @@
             mode: 'Per-Sample Array',
             script: 'scripts/06_assembly.sh',
             env: 'envs/mag_assembly_env.yml',
-            resources: '16 CPUs · 16G/core · 48h',
+            resources: '16 CPUs · 128G RAM · 48h',
             what: 'Assembles clean paired-end reads into contiguous sequences (contigs >= 1,500 bp). Toggle between MEGAHIT (fast, memory-efficient) and metaSPAdes (higher contiguity) in config.',
             why: 'Recovers novel, uncultivated microbes and full biosynthetic/metabolic operons missing from reference databases.',
             outputs: '06_assembly/<sample>/<sample>_contigs.fa',
@@ -402,7 +402,7 @@
             mode: 'Per-Sample Array',
             script: 'scripts/07_binning.sh',
             env: 'envs/mag_assembly_env.yml',
-            resources: '8 CPUs · 8G RAM · 24h',
+            resources: '8 CPUs · 64G RAM · 24h',
             what: 'Maps clean reads back to assembled contigs to compute coverage depth, then clusters contigs by tetranucleotide composition + coverage depth into putative MAG bins.',
             why: 'Groups fragmented contigs belonging to the same microbial genome into discrete bins.',
             outputs: '07_bins/<sample>/<sample>_bin.*.fa',
@@ -416,7 +416,7 @@
             mode: 'Cohort Gather',
             script: 'scripts/08_checkm2.sh',
             env: 'envs/mag_qc_tax_env.yml',
-            resources: '16 CPUs · 16G RAM · 48h',
+            resources: '16 CPUs · 128G RAM · 48h',
             what: 'Predicts completeness and contamination for all MAG bins across the cohort and filters against MIMAG thresholds (default Medium-Quality: >=50% complete, <=10% contamination; HQ: >90% / <5%).',
             why: 'Removes incomplete or chimeric bins before downstream dereplication and ecological modeling.',
             outputs: '08_checkm2/checkm2_out/quality_report.tsv & 08_checkm2/passed_bins/',
@@ -430,7 +430,7 @@
             mode: 'Cohort Gather',
             script: 'scripts/09_drep_gtdb_coverm.sh',
             env: 'envs/mag_qc_tax_env.yml',
-            resources: '16 CPUs · 16G RAM · 48h',
+            resources: '16 CPUs · 128G RAM · 48h',
             what: '1) dRep collapses redundant MAGs across samples at 95% ANI into species-level reps; 2) GTDB-Tk assigns standardized taxonomy; 3) CoverM maps all samples’ reads (>=95% identity, >=10% breadth) to quantify MAG abundance.',
             why: 'Delivers a clean, non-redundant MAG × Sample abundance table (relative abundance, TPM, trimmed_mean, covered_fraction) ready for CLR + LMM and SPIEC-EASI.',
             outputs: '09_mag_catalog/{drep,gtdbtk,coverm/<cohort>_mag_abundance.tsv}',

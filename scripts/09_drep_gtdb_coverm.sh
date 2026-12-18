@@ -8,10 +8,10 @@
 # ==============================================================================
 set -euo pipefail
 
-CONFIG_FILE="${1:-config/config.env}"
+CONFIG_FILE="${1:-config/mag_assembly.env}"
 source "$CONFIG_FILE"
 
-THREADS="${NSLOTS:-${SLURM_CPUS_PER_TASK:-$MAG_QC_CPUS}}"
+THREADS="${SLURM_CPUS_PER_TASK:-$MAG_QC_CPUS}"
 PASS_BINS_DIR="${OUTPUT_DIR}/08_checkm2/passed_bins"
 FINAL_DIR="${OUTPUT_DIR}/09_mag_catalog"
 DREP_DIR="${FINAL_DIR}/drep"

@@ -5,7 +5,7 @@
 # ==============================================================================
 set -euo pipefail
 
-CONFIG_FILE="${1:-config/config.env}"
+CONFIG_FILE="${1:-config/read_based.env}"
 source "$CONFIG_FILE"
 
 HUM_DIR="${OUTPUT_DIR}/04_humann"

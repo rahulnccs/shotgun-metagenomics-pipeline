@@ -1,7 +1,7 @@
 # Shotgun Metagenomics HPC Pipelines
 
 [![Interactive Pipeline Explorer](https://img.shields.io/badge/Interactive%20Guide-GitHub%20Pages-2563eb?style=for-the-badge)](https://rahulnccs.github.io/shotgun-metagenomics-pipeline/)
-[![Scheduler: SGE & Slurm](https://img.shields.io/badge/HPC-SGE%20%26%20Slurm-16a34a?style=for-the-badge)](#quick-start)
+[![Scheduler: Slurm](https://img.shields.io/badge/HPC-Slurm-16a34a?style=for-the-badge)](#quick-start)
 
 Two **independent, modular, reproducible HPC pipelines** for paired-end shotgun metagenomics—so users interested in **read-based profiling** run only Pipeline A, and users interested in **de novo assembly & MAG recovery** run only Pipeline B.
 
@@ -58,7 +58,7 @@ flowchart TD
 
 - **Tool:** `fastp` (`--detect_adapter_for_pe --cut_front --cut_tail --cut_window_size 4 --cut_mean_quality 20 --length_required 60`)
 - **Why:** Removes Illumina adapters, trims low-quality ends (< Q20), and drops reads < 60 bp so sequencing artifacts don't create false alignments or chimeric contigs.
-- **Default Resources:** `2 CPUs`, `4G RAM`, `12h` (per sample)
+- **Default Resources:** `2 CPUs`, `8G RAM`, `12h` (per sample)
 - **Outputs:** `01_fastp/fastq/<sample>_filt_{1,2}.fastq.gz` + HTML/JSON QC reports
 
 </details>
@@ -68,7 +68,7 @@ flowchart TD
 
 - **Tool:** `BMTagger` via `MetaWRAP read_qc --skip-trimming`
 - **Why:** Depletes host (human/mouse) DNA on node-local `/scratch` and re-compresses clean microbial reads. Set `RUN_HOST_REMOVAL="false"` for soil, water, or environmental samples.
-- **Default Resources:** `8 CPUs`, `16G RAM`, `48h` (per sample)
+- **Default Resources:** `8 CPUs`, `32G RAM`, `24h` (per sample)
 - **Outputs:** `02_host_removed/<sample>_pure_{1,2}.fastq.gz`
 
 </details>
@@ -80,7 +80,7 @@ flowchart TD
 
 - **Tool:** `MicrobeCensus` (`run_microbe_census.py`)
 - **Why:** Estimates Average Genome Size (AGS) and microbial genome equivalents using universal single-copy markers—enabling RPKG (Reads Per Kilobase per Genome Equivalent) normalization across communities with different genome sizes.
-- **Default Resources:** `4 CPUs`, `4G RAM`, `24h` (per sample)
+- **Default Resources:** `4 CPUs`, `16G RAM`, `24h` (per sample)
 - **Outputs:** `03_microbecensus/<sample>_microbecensus.txt`
 
 </details>
@@ -112,7 +112,7 @@ flowchart TD
 
 - **Tools:** `MEGAHIT` (default: fast & memory-efficient) or `metaSPAdes` (set `ASSEMBLER="metaspades"` for high contiguity on high-RAM nodes), retaining contigs `>= 1,500 bp`.
 - **Why:** Reconstructs long contigs to recover novel, uncultivated genomes and full gene operons absent from reference databases.
-- **Default Resources:** `16 CPUs`, `16G RAM/core` (SGE) / `16G+` (Slurm), `48h` (per sample)
+- **Default Resources:** `16 CPUs`, `128G RAM`, `48h` (per sample)
 - **Outputs:** `06_assembly/<sample>/<sample>_contigs.fa`
 
 </details>
@@ -122,7 +122,7 @@ flowchart TD
 
 - **Tools:** `Bowtie2` + `samtools` → `jgi_summarize_bam_contig_depths` → `MetaBAT2`
 - **Why:** Maps reads back to contigs to compute coverage depth, then clusters contigs by tetranucleotide composition + coverage into putative Metagenome-Assembled Genomes (MAGs).
-- **Default Resources:** `8 CPUs`, `8G RAM`, `24h` (per sample)
+- **Default Resources:** `8 CPUs`, `64G RAM`, `24h` (per sample)
 - **Outputs:** `07_bins/<sample>/<sample>_bin.*.fa`
 
 </details>
@@ -132,7 +132,7 @@ flowchart TD
 
 - **Tool:** `CheckM2` (`checkm2 predict`)
 - **Why:** Evaluates every MAG bin against **MIMAG standards**—filtering out incomplete or chimeric bins (default Medium-Quality: `>=50%` completeness, `<=10%` contamination; configurable to High-Quality: `>90%` / `<5%`).
-- **Default Resources:** `16 CPUs`, `16G RAM`, `48h` (cohort-level gather job)
+- **Default Resources:** `16 CPUs`, `128G RAM`, `48h` (cohort-level gather job)
 - **Outputs:** `08_checkm2/checkm2_out/quality_report.tsv` & `08_checkm2/passed_bins/`
 
 </details>
@@ -142,7 +142,7 @@ flowchart TD
 
 - **Tools:** `dRep` (95% ANI) → `GTDB-Tk` (`classify_wf`) → `CoverM` (`coverm genome`)
 - **Why:** Collapses redundant MAGs across samples into species-level representatives (`95% ANI`), assigns standardized GTDB taxonomy, and maps all samples' clean reads (`>=95%` identity, `>=10%` covered fraction) to build a cohort-wide MAG abundance matrix ready for `CLR` + `LMM` / `SPIEC-EASI`.
-- **Default Resources:** `16 CPUs`, `16G RAM`, `48h` (cohort-level gather job)
+- **Default Resources:** `16 CPUs`, `128G RAM`, `48h` (cohort-level gather job)
 - **Outputs:** `09_mag_catalog/drep/`, `09_mag_catalog/gtdbtk/`, & `09_mag_catalog/coverm/<cohort>_mag_abundance.tsv`
 
 </details>
